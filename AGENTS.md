@@ -4,7 +4,13 @@ A WoW Forever addon: profession and class spells on bag items (Disenchant, Pick 
 
 Client: WoW Forever 1.60.1 (Interface 16001). Blizzard's UI source for this client: [Gethe/wow-ui-source, `forever` branch](https://github.com/Gethe/wow-ui-source/tree/forever).
 
-How every toolkit addon is written: the toolkit library's `docs/standards.md` (`seriouslysean/JigBoltgripToolkit`). This file adds only what is specific to this addon.
+## Toolkit
+
+A module of Jig Boltgrip's Toolkit. Every module follows the toolkit's shared [standards](https://github.com/seriouslysean/JigBoltgripToolkit/blob/main/docs/standards.md) and meets its [quality bar](https://github.com/seriouslysean/JigBoltgripToolkit/blob/main/docs/quality-bar.md) before a release; this file adds only what is specific to this module. `Libs/JigBoltgripToolkit` is the toolkit's own file: change it in the toolkit repository, never here.
+
+- `scripts/check` runs everything CI runs. Turn on the pre-push hook once per clone with `git config core.hooksPath .githooks`, and never skip it.
+- Mouse and keyboard and gamepad are both first-class: nothing releases until both are checked in game.
+- Comments say why, never history; decisions and measurements go in `docs/`.
 
 ## Rules
 
@@ -13,7 +19,6 @@ How every toolkit addon is written: the toolkit library's `docs/standards.md` (`
 - Items in an equipment set are never acted on. No other gate yet.
 - Controller defaults (left stick marks, right stick uses) apply only while the bags are open and only when the player has bound no key of their own.
 - Globals: only `AutoOmniadjustorDB`, the buttons `AutoOmniadjustorButton` and `AutoOmniadjustorMarksButton`, their `BINDING_NAME_*` strings, and the toolkit's header and slash commands (see `.luacheckrc`).
-- Shared library (`Libs/JigBoltgripToolkit`): identical to the sibling modules' copy. Ask the toolkit's owning session for changes instead of editing this copy alone.
 
 ## Layout
 
@@ -39,13 +44,4 @@ How every toolkit addon is written: the toolkit library's `docs/standards.md` (`
 
 ## Checks
 
-Run before every commit:
-
-```sh
-for f in $(git ls-files '*.lua' | grep -v '^Libs/LibStub'); do luac -p "$f" || exit 1; done
-luacheck .
-xmllint --noout Bindings.xml
-luajit Libs/JigBoltgripToolkit/tests/conformance.lua .
-```
-
-`luacheck` comes from LuaRocks (`~/.luarocks/bin`), `luajit` from Homebrew. Casting only runs in the client; nothing here has been seen in game yet.
+Run `scripts/check` before every commit: the toolkit's shared module check (Lua 5.1 syntax, ShellCheck, luacheck, conformance, the release build, specs). Casting only runs in the client; nothing here has been seen in game yet.

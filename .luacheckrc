@@ -1,11 +1,16 @@
--- Lint on the client's Lua (5.1); vendored LibStub and AceLocale are not ours. Reading WoW's API globals is not
--- reported (113); writing a global is. The only globals set are the saved options, the two buttons' binding
--- names and the toolkit's binding header and slash commands.
+-- Lint for the client's Lua 5.1; embedded libraries are linted by their own authors.
+-- `globals` lists the only globals the addon sets; add each game global it reads to `read_globals`.
 std = "lua51"
-exclude_files = { "Libs/LibStub", "Libs/AceLocale-3.0", "Libs/JigBoltgripToolkit/tests" }
+exclude_files = { "Libs/JigBoltgripToolkit", "Libs/AceLocale-3.0", "Libs/LibStub" }
 globals = { "AutoOmniadjustorDB", "SlashCmdList", "SLASH_BOLTGRIP1", "BINDING_HEADER_JIGBOLTGRIPTOOLKIT" }
 max_line_length = false
-ignore = { "113", "21./self", "212" }
-
--- The offline tests stand in for the client, so they define its globals on purpose.
-files["tests"] = { ignore = { "111", "112", "121", "122", "211", "212", "213", "542" } }
+ignore = { "21./self", "212" }
+read_globals = {
+	"C_AddOns", "C_Container", "C_Item", "C_SkillInfo", "ClearOverrideBindings",
+	"ContainerFrameUtil_EnumerateContainerFrames", "ContainerFrameUtil_GetItemButtonAndContainer",
+	"CreateFrame", "debugprofilestop", "Enum", "EventRegistry", "EventUtil", "GameTooltip", "GetBindingKey",
+	"GetBuildInfo", "hooksecurefunc", "InCombatLockdown", "InputUtil", "IsAnyBagOpen", "IsPlayerSpell",
+	"ITEM_QUALITY_COLORS", "LibStub", "RAID_CLASS_COLORS", "RunNextFrame", "SetOverrideBindingClick",
+	"Settings", "SETTINGS_KEYBINDINGS_LABEL", "SmartNavigation", "tostringall", "UIParent",
+}
+files["tests"] = { std = "+busted" }
