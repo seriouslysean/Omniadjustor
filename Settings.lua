@@ -4,8 +4,9 @@ local L = ns.L
 -- Player commands; Troubleshooting.lua adds diagnostics. One table drives the chat help and the
 -- Commands rows.
 ns.commands = ns.commands or {}
+-- Settings.OpenToCategory taints the Gamepad UI (toolkit docs/standards.md, "Gamepad UI").
 function ns.OpenOptions()
-	Settings.OpenToCategory(ns.module.category:GetID())
+	ns.toolkit:OpenOptions(ns.module)
 end
 table.insert(ns.commands, 1, { action = "", description = L["Open the options"], run = ns.OpenOptions })
 
@@ -24,10 +25,6 @@ EventUtil.ContinueOnAddOnLoaded(addonName, function()
 	end
 	db.schema = SCHEMA
 	ns.db = db
-	-- Development builds only; nil in a release.
-	if ns.StartWorkingLog then
-		ns.StartWorkingLog()
-	end
 end)
 
 -- Called at login, once the client has read Bindings.xml.

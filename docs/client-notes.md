@@ -12,6 +12,8 @@ Read in Blizzard's UI source for Forever 1.60.1 (`Gethe/wow-ui-source`, `forever
 
 ## Untested in game
 
+- Whether the marks overlay, a child frame of each Blizzard item button, upsets gamepad navigation of the bags (toolkit standards, "Gamepad UI": nothing of ours on Blizzard's frames). It takes no mouse input, so it should not be a navigation target.
+
 - Whether our priority overrides on the stick presses win while the gamepad bags hold focus.
 - Whether `ContainerItemInfo.hasLoot` is false on a locked box and true once picked.
 - Whether `IsAnyBagOpen()` is already false inside `ContainerFrame.CloseBag` (we wait a frame).

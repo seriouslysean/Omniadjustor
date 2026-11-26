@@ -117,6 +117,8 @@ events:RegisterEvent("INPUT_DEVICE_INTERFACE_TRANSITION")
 events:SetScript("OnEvent", function(_, event)
 	if event == "PLAYER_LOGIN" then
 		ns.InitSettings()
+		-- The working build's log, defined only in a checkout (Troubleshooting.lua); nil in a release.
+		if ns.StartWorkingLog then ns.StartWorkingLog() end
 		ns.InitMarks()
 		-- A frame later, once the opened or closed bag has settled into IsAnyBagOpen.
 		local function Later()

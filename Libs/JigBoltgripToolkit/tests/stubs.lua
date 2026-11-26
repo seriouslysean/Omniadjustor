@@ -54,15 +54,24 @@ GetSubZoneText = function() return "" end
 GetPhysicalScreenSize = function() return 1280, 800 end
 GetLocale = function() return "enUS" end
 -- A client with no gamepad and no add-on profiler: both answer numbers the stand-ins cannot.
+InputUtil = { IsGamepadUIEnabled = function() return false end }
+-- No key is bound, and a key's text is the key itself: a module's fallback wording is what gets checked.
+GetBindingKey = function() return nil end
+GetBindingText = function(key) return key end
 C_GamePad = { IsEnabled = function() return false end }
 C_AddOnProfiler = { IsEnabled = function() return false end }
 SlashCmdList = {}
 UISpecialFrames = {}
 NORMAL_FONT_COLOR = { WrapTextInColorCode = function(_, text) return text end }
 HIGHLIGHT_FONT_COLOR = NORMAL_FONT_COLOR
-RAID_CLASS_COLORS = setmetatable({}, { __index = function() return { r = 1, g = 1, b = 1 } end })
+-- Class colors are color objects in the client, so addon code may call their methods.
+RAID_CLASS_COLORS = setmetatable({}, { __index = function()
+	return { r = 1, g = 1, b = 1, colorStr = "ffffffff", WrapTextInColorCode = function(_, text) return text end,
+		GenerateHexColor = function() return "ffffffff" end, GetRGB = function() return 1, 1, 1 end }
+end })
 DEFAULT_CHAT_FRAME = { AddMessage = function(_, text) client.chat[#client.chat + 1] = text end }
-C_AddOns = { GetAddOnMetadata = function(addon, field) return field == "Title" and addon or nil end }
+C_AddOns = { GetAddOnMetadata = function(addon, field) return field == "Title" and addon or nil end,
+	IsAddOnLoaded = function() return false end } -- no other addon is installed beside the one checked
 C_Map = { GetBestMapForUnit = function() return nil end, GetMapInfo = function() return nil end,
 	GetPlayerMapPosition = function() return nil end }
 EventUtil = { ContinueOnAddOnLoaded = function(name, callback)
@@ -74,10 +83,14 @@ hooksecurefunc = function() end
 -- Frames record their event handlers, so a test can fire the client's events (client.Fire). Any other
 -- frame method is a stub.
 client.frames = {}
+-- Forgets every frame made so far, for a spec that loads the addon again per case.
+function client.ClearFrames() client.frames = {} end
 local frameMeta = { __index = function(frame, name) return client.Stub("frame." .. name) end }
 function CreateFrame()
 	local frame = setmetatable({ events = {}, scripts = {} }, frameMeta)
 	function frame:RegisterEvent(event) self.events[event] = true end
+	-- The unit filter is not modeled: a unit event reaches the frame for any unit, so a spec fires it with the unit it means.
+	function frame:RegisterUnitEvent(event) self.events[event] = true end
 	function frame:UnregisterEvent(event) self.events[event] = nil end
 	function frame:UnregisterAllEvents() wipe(self.events) end
 	function frame:SetScript(name, handler) self.scripts[name] = handler end
@@ -129,15 +142,21 @@ Settings = setmetatable({
 		table.insert(client.rows, row)
 		return row
 	end,
-	CreateDropdown = function(_, setting, _, tooltip)
-		local row = { dropdown = setting.label, tooltip = tooltip }
+	CreateSliderOptions = function(minimum, maximum, step)
+		local options = { minimum = minimum, maximum = maximum, step = step }
+		function options:SetLabelFormatter(side, formatter) self.side, self.formatter = side, formatter end
+		return options
+	end,
+	CreateSlider = function(_, setting, options, tooltip)
+		local row = { slider = setting.label, options = options, tooltip = tooltip }
 		table.insert(client.rows, row)
 		return row
 	end,
 	VarType = { Boolean = "boolean", Number = "number", String = "string" },
 }, { __index = function(settings, name) return client.Stub("Settings." .. name) end })
 function CreateSettingsListSectionHeaderInitializer(title) return { header = title } end
-function CreateSettingsButtonInitializer(title) return { button = title } end
+function CreateSettingsButtonInitializer(title, _, _, tooltip) return { button = title, tooltip = tooltip } end
+MinimalSliderWithSteppersMixin = { Label = { Left = 0, Right = 1, Top = 2, Min = 3, Max = 4 } }
 
 -- Runs the ADDON_LOADED callbacks registered for addonName, as the client does once saved data is read.
 -- Then the start-up events, in the client's order, for code that waits for login (key bindings are read then).

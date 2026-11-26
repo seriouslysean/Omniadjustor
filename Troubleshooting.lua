@@ -52,7 +52,7 @@ local handlers = {
 	end,
 }
 
--- Started by Settings.lua once the saved data is ready.
+-- Started by Core.lua at login, after the options.
 function ns.StartWorkingLog()
 	toolkit:StartLog(device, ns.db, handlers)
 end

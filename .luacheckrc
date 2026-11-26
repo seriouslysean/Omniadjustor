@@ -11,6 +11,6 @@ read_globals = {
 	"CreateFrame", "debugprofilestop", "Enum", "EventRegistry", "EventUtil", "GameTooltip", "GetBindingKey",
 	"GetBuildInfo", "hooksecurefunc", "InCombatLockdown", "InputUtil", "IsAnyBagOpen", "IsPlayerSpell",
 	"ITEM_QUALITY_COLORS", "LibStub", "RAID_CLASS_COLORS", "RunNextFrame", "SetOverrideBindingClick",
-	"Settings", "SETTINGS_KEYBINDINGS_LABEL", "SmartNavigation", "tostringall", "UIParent",
+	"SETTINGS_KEYBINDINGS_LABEL", "SmartNavigation", "tostringall", "UIParent",
 }
 files["tests"] = { std = "+busted" }

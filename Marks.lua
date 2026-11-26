@@ -83,7 +83,7 @@ local function HookFrames()
 end
 
 function ns.InitMarks()
-	-- The mouse's bag item, as another addon finds it: the tooltip the game opens for it.
+	-- The mouse's bag item: the bag tooltip the game opens for it (ContainerFrameItemButtonMixin:OnEnter).
 	hooksecurefunc(GameTooltip, "SetBagItem", function(_, bag, slot)
 		local itemButton = ContainerFrameUtil_GetItemButtonAndContainer(bag, slot)
 		ns.hovered = itemButton
