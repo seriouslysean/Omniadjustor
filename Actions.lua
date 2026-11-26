@@ -1,0 +1,84 @@
+-- What the act key does to one bag item, decided from IDs: the item's class and quality, the seed tables
+-- and the player's known spells and skill ranks. Nothing reads item names or tooltip text.
+local _, ns = ...
+
+local DISENCHANT = 13262
+local PICK_LOCK = 1804
+local COMPREHEND_SCROLL = 1296017
+local LOCKPICKING_SKILL = 633
+local COMPREHENSION_SKILL = 3012
+local DISENCHANT_QUALITY = { [Enum.ItemQuality.Uncommon] = true, [Enum.ItemQuality.Rare] = true,
+	[Enum.ItemQuality.Epic] = true }
+local DISENCHANT_CLASS = { [Enum.ItemClass.Weapon] = true, [Enum.ItemClass.Armor] = true }
+
+-- Each action's mark color: the game's epic purple for Disenchant, the class colors for class spells.
+ns.ACTIONS = {
+	disenchant = { type = "spell", value = DISENCHANT, color = ITEM_QUALITY_COLORS[Enum.ItemQuality.Epic].color },
+	pickLock = { type = "spell", value = PICK_LOCK, color = RAID_CLASS_COLORS.ROGUE },
+	comprehend = { type = "spell", value = COMPREHEND_SCROLL, color = RAID_CLASS_COLORS.MAGE },
+}
+for key, action in pairs(ns.ACTIONS) do
+	action.key = key
+end
+
+local function Rank(skillLine)
+	local info = C_SkillInfo.GetSkillLineInfoByID(skillLine)
+	return info and (info.rank or 0) + (info.modifier or 0) or 0
+end
+
+-- The best key in the bags for a lock: the one that opens the lowest level it still beats, so a better
+-- key is kept for harder locks.
+local function KeyFor(need)
+	local best, bestLevel
+	for itemID, level in pairs(ns.KEYS) do
+		if level >= need and (not bestLevel or level < bestLevel) and C_Item.GetItemCount(itemID) > 0 then
+			best, bestLevel = itemID, level
+		end
+	end
+	return best
+end
+
+local keyActions = {}
+local function KeyAction(itemID)
+	keyActions[itemID] = keyActions[itemID] or { key = "key", type = "item", value = "item:" .. itemID,
+		color = RAID_CLASS_COLORS.ROGUE }
+	return keyActions[itemID]
+end
+
+-- The action for the item in this slot, or nil. Equipment set items and items being moved are left alone.
+function ns.ActionFor(bag, slot)
+	local info = C_Container.GetContainerItemInfo(bag, slot)
+	if not info or info.isLocked then
+		return nil
+	end
+	if C_Container.GetContainerItemEquipmentSetInfo(bag, slot) then
+		return nil
+	end
+	local itemID = info.itemID
+	local lockNeed = ns.LOCKBOXES[itemID]
+	if lockNeed then
+		-- An opened box can be looted, not picked again.
+		if info.hasLoot then
+			return nil
+		end
+		if IsPlayerSpell(PICK_LOCK) and Rank(LOCKPICKING_SKILL) >= lockNeed then
+			return ns.ACTIONS.pickLock
+		end
+		local key = KeyFor(lockNeed)
+		return key and KeyAction(key) or nil
+	end
+	local scrollNeed = ns.SCROLLS[itemID]
+	if scrollNeed then
+		if IsPlayerSpell(COMPREHEND_SCROLL) and Rank(COMPREHENSION_SKILL) >= scrollNeed then
+			return ns.ACTIONS.comprehend
+		end
+		return nil
+	end
+	if IsPlayerSpell(DISENCHANT) and DISENCHANT_QUALITY[info.quality] and not ns.NO_DISENCHANT[itemID] then
+		local classID = select(6, C_Item.GetItemInfoInstant(itemID))
+		if DISENCHANT_CLASS[classID] then
+			return ns.ACTIONS.disenchant
+		end
+	end
+	return nil
+end

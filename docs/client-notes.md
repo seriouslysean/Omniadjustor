@@ -1,0 +1,20 @@
+# Client notes
+
+Read in Blizzard's UI source for Forever 1.60.1 (`Gethe/wow-ui-source`, `forever` d9c22e3). Nothing here has been seen in game yet.
+
+- Forever loads Mainline `ContainerFrame.lua` with Camelot overrides (`Blizzard_UIPanels_Game.toc`). The gamepad UI forces the combined bags.
+- The gamepad bags' footer binds A, B, X, Y, the shoulders and Back (`ContainerFrameCombinedBagsMixin:SetupGamepad`); SmartNavigation binds the D-pad, A, B and the right stick; `FrameControlsManager` binds both triggers. The stick presses are left free.
+- `SmartNavigation:GetCurrentButton()` returns the focused frame; `SelectedButtonUpdated` fires when it changes.
+- A secure button with `type = spell` and `target-bag`/`target-slot` casts, then uses the slot if the spell waits for an item target (`SecureTemplates.lua`, `OnActionButtonClick`). `type = item` with the same targets uses a key on a box.
+- Container frames copy `ContainerFrameMixin` when made (`CreateFromMixins`), so a hook on the mixin misses them; hook each frame's `UpdateItems`.
+- `AutoCastOverlayTemplate` (`Blizzard_UIPanelTemplates/Mainline/AutoCastTemplates.xml`) is a standalone frame: `Corners` always, `Shine` rotating when `ShowAutoCastEnabled(true)`.
+- `C_Container.GetContainerItemEquipmentSetInfo(bag, slot)` returns whether the slot's item is in an equipment set.
+
+## Untested in game
+
+- Whether our priority overrides on the stick presses win while the gamepad bags hold focus.
+- Whether `ContainerItemInfo.hasLoot` is false on a locked box and true once picked.
+- Whether `IsAnyBagOpen()` is already false inside `ContainerFrame.CloseBag` (we wait a frame).
+- Whether Disenchant, Pick Lock and Comprehend Scroll leave `SpellCanTargetItem()` true after the cast, which the secure button needs before it uses `target-bag`/`target-slot`.
+- Whether a stick press still arrives as a key binding while SmartNavigation has turned off the gamepad cursor (`SetGamePadCursorControl(false)`).
+- Whether `CURRENT_SPELL_CAST_CHANGED`, which opens or closes bags on item targeting, interrupts the cast before the slot is used.

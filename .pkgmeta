@@ -1,0 +1,10 @@
+package-as: AutoOmniadjustor
+
+# Repository-only files. Dotfiles are left out by the packager on its own.
+ignore:
+  - AGENTS.md
+  - CLAUDE.md
+  - docs
+  - tests
+  - tools
+  - Libs/JigBoltgripToolkit/tests

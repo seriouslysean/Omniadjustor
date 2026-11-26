@@ -1,0 +1,6 @@
+<Bindings>
+	<!-- The client loads Bindings.xml from the addon folder by itself. CLICK bindings press Core.lua's buttons,
+	     as Tackletron and Blizzard's action bars do. -->
+	<Binding name="CLICK AutoOmniadjustorButton:LeftButton" category="BINDING_HEADER_JIGBOLTGRIPTOOLKIT"/>
+	<Binding name="CLICK AutoOmniadjustorMarksButton:LeftButton" category="BINDING_HEADER_JIGBOLTGRIPTOOLKIT"/>
+</Bindings>
