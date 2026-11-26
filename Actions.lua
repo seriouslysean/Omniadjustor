@@ -45,34 +45,38 @@ local function KeyAction(itemID)
 	return keyActions[itemID]
 end
 
--- The action for the item in this slot, or nil. Equipment set items and items being moved are left alone.
+-- The action for the item in this slot, or nil and the reason. Equipment set items and items being moved
+-- are left alone.
 function ns.ActionFor(bag, slot)
 	local info = C_Container.GetContainerItemInfo(bag, slot)
 	if not info or info.isLocked then
-		return nil
+		return nil, info and "item busy" or "empty slot"
 	end
 	if C_Container.GetContainerItemEquipmentSetInfo(bag, slot) then
-		return nil
+		return nil, "in an equipment set"
 	end
 	local itemID = info.itemID
 	local lockNeed = ns.LOCKBOXES[itemID]
 	if lockNeed then
 		-- An opened box can be looted, not picked again.
 		if info.hasLoot then
-			return nil
+			return nil, "box already open"
 		end
 		if IsPlayerSpell(PICK_LOCK) and Rank(LOCKPICKING_SKILL) >= lockNeed then
 			return ns.ACTIONS.pickLock
 		end
 		local key = KeyFor(lockNeed)
-		return key and KeyAction(key) or nil
+		if key then
+			return KeyAction(key)
+		end
+		return nil, ("lock needs %d, no Pick Lock or key for it"):format(lockNeed)
 	end
 	local scrollNeed = ns.SCROLLS[itemID]
 	if scrollNeed then
 		if IsPlayerSpell(COMPREHEND_SCROLL) and Rank(COMPREHENSION_SKILL) >= scrollNeed then
 			return ns.ACTIONS.comprehend
 		end
-		return nil
+		return nil, ("scroll needs Comprehension %d"):format(scrollNeed)
 	end
 	if IsPlayerSpell(DISENCHANT) and DISENCHANT_QUALITY[info.quality] and not ns.NO_DISENCHANT[itemID] then
 		local classID = select(6, C_Item.GetItemInfoInstant(itemID))
@@ -80,5 +84,5 @@ function ns.ActionFor(bag, slot)
 			return ns.ACTIONS.disenchant
 		end
 	end
-	return nil
+	return nil, "no action for this item"
 end

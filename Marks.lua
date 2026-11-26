@@ -63,7 +63,7 @@ end
 
 function ns.ToggleMarks()
 	marksOn = not marksOn and ns.BagsOpen()
-	ns.Trace("marks " .. (marksOn and "on" or "off"))
+	ns.Trace("marks " .. (marksOn and "on" or ns.BagsOpen() and "off" or "off: bags closed"))
 	ns.RefreshMarks()
 end
 
@@ -112,6 +112,7 @@ function ns.InitMarks()
 		RunNextFrame(function()
 			if marksOn and not ns.BagsOpen() then
 				marksOn = false
+				ns.Trace("marks off: bags closed")
 				ns.RefreshMarks()
 			end
 		end)
@@ -121,6 +122,9 @@ function ns.InitMarks()
 		"EQUIPMENT_SETS_CHANGED", "ITEM_LOCK_CHANGED" }) do
 		events:RegisterEvent(event)
 	end
+	--@debug@
+	ns.toolkit:WatchEvents(ns.module, events)
+	--@end-debug@
 	events:SetScript("OnEvent", function()
 		if marksOn then
 			ns.RefreshMarks()

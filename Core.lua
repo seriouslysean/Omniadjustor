@@ -54,9 +54,14 @@ button:SetScript("PreClick", function(self)
 	end
 	Clear(self)
 	local bag, slot = ns.TargetSlot()
-	local action = bag and ns.ActionFor(bag, slot)
-	ns.Trace(("press: bag %s slot %s action %s"):format(tostring(bag), tostring(slot),
-		tostring(action and action.key)))
+	local action, reason
+	if bag then
+		action, reason = ns.ActionFor(bag, slot)
+	else
+		reason = "no bag item selected or hovered"
+	end
+	ns.Trace(("press: bag %s slot %s: %s"):format(tostring(bag), tostring(slot),
+		action and (action.key .. " " .. tostring(action.value)) or reason))
 	if not action then
 		return
 	end
@@ -87,14 +92,18 @@ local function ApplyBindings()
 	end
 	ClearOverrideBindings(owner)
 	if not (GamepadStyle() and ns.BagsOpen()) then
+		ns.Trace("stick keys off: " .. (GamepadStyle() and "bags closed" or "not controller style"))
 		return
 	end
-	if not GetBindingKey(ns.BINDING) then
+	local act, marks = not GetBindingKey(ns.BINDING), not GetBindingKey(ns.MARKS_BINDING)
+	if act then
 		SetOverrideBindingClick(owner, true, ns.DEFAULT_ACT_KEY, ns.BUTTON_NAME)
 	end
-	if not GetBindingKey(ns.MARKS_BINDING) then
+	if marks then
 		SetOverrideBindingClick(owner, true, ns.DEFAULT_MARKS_KEY, ns.MARKS_BUTTON_NAME)
 	end
+	ns.Trace(("stick keys on: use %s, marks %s (off where the player bound a key)"):format(tostring(act),
+		tostring(marks)))
 end
 ns.ApplyBindings = ApplyBindings
 
@@ -119,6 +128,9 @@ events:SetScript("OnEvent", function(_, event)
 		ns.InitSettings()
 		-- The working build's log, defined only in a checkout (Troubleshooting.lua); nil in a release.
 		if ns.StartWorkingLog then ns.StartWorkingLog() end
+		--@debug@
+		ns.toolkit:WatchEvents(ns.module, events)
+		--@end-debug@
 		ns.InitMarks()
 		-- A frame later, once the opened or closed bag has settled into IsAnyBagOpen.
 		local function Later()
