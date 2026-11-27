@@ -1,5 +1,4 @@
 local addonName, ns = ...
-local L = ns.L
 
 -- Player commands; Troubleshooting.lua adds diagnostics. One table drives the chat help and the
 -- Commands rows; the kit adds the options entry.
@@ -19,10 +18,9 @@ function ns.InitSettings()
 	local module = toolkit:RegisterModule(addonName)
 	toolkit:BuildOptions(module, ns.db, {
 		{ heading = SETTINGS_KEYBINDINGS_LABEL, place = "blizzard", rows = {
-			{ kind = "keybinding", binding = ns.MARKS_BINDING,
-				note = L["With your bags open, marks every item you can disenchant, unlock or read."] },
-			{ kind = "keybinding", binding = ns.BINDING,
-				note = L["Uses the marked item you have selected or are pointing at."] },
+			-- A key binding row shows no tooltip or note; the binding's name says what the key does.
+			{ kind = "keybinding", binding = ns.MARKS_BINDING },
+			{ kind = "keybinding", binding = ns.BINDING },
 		} },
 	})
 	toolkit:RegisterCommands(module, ns.commands)

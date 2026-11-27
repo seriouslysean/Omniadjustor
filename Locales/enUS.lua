@@ -5,6 +5,4 @@ local L = LibStub("AceLocale-3.0"):NewLocale(addonName, "enUS", true)
 
 L["Use on Selected Item"] = true
 L["Show Usable Items"] = true
-L["With your bags open, marks every item you can disenchant, unlock or read."] = true
-L["Uses the marked item you have selected or are pointing at."] = true
 L["Show your keys and the selected item's action"] = true
