@@ -32,7 +32,6 @@ function ns.InitSettings()
 	local toolkit = ns.toolkit
 	local module = toolkit:RegisterModule(addonName, DEVICE_CLASS)
 	ns.module = module
-	module.build = ns.build
 	-- The working build's version line names the module; the title's capitals alone ("ao") read as nothing.
 	module.short = "omni"
 	toolkit:BuildOptions(module, ns.db, {
