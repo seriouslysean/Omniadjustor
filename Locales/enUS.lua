@@ -9,4 +9,4 @@ L["Show your keys and the selected item's action"] = true
 L["clicks into place"] = true
 L["Left stick press engaged! Marks usable items while the bags are open!"] = true
 L["whirs into place"] = true
-L["Right stick press engaged! Uses the selected item while the bags are open!"] = true
+L["Right stick press engaged! Uses the marked item while the bags are open!"] = true

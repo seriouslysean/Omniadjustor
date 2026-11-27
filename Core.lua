@@ -57,7 +57,10 @@ button:SetScript("PreClick", function(self)
 	Clear(self)
 	local bag, slot = ns.TargetSlot()
 	local action, reason
-	if bag then
+	-- The use key acts only on what the marks show, so a stray press never casts on an unmarked item.
+	if not ns.MarksOn() then
+		reason = "marks off"
+	elseif bag then
 		action, reason = ns.ActionFor(bag, slot)
 	else
 		reason = "no bag item selected or hovered"

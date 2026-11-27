@@ -8,5 +8,5 @@ ns.voice = {
 	marksStick = { noise = L["clicks into place"],
 		report = L["Left stick press engaged! Marks usable items while the bags are open!"] },
 	actStick = { noise = L["whirs into place"],
-		report = L["Right stick press engaged! Uses the selected item while the bags are open!"] },
+		report = L["Right stick press engaged! Uses the marked item while the bags are open!"] },
 }
