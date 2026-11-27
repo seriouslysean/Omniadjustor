@@ -42,6 +42,7 @@ A module of Jig Boltgrip's Toolkit. Every module follows the toolkit's shared [s
 |---|---|
 | `docs/client-notes.md` | What the client does, as read in Blizzard's source or seen in game |
 | `docs/data.md` | The seed tables and the queries behind them |
+| `docs/decisions.md` | The module's own choices, grouped by kind: decision, why, rejected, what would reopen it |
 
 ## Checks
 
