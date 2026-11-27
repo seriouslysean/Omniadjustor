@@ -22,7 +22,7 @@ local function Status()
 			tostring(action and (action.key .. " " .. tostring(action.value)))),
 	}
 	for key, known in pairs(ns.ACTIONS) do
-		table.insert(lines, ("%s spell %d known: %s"):format(key, known.value, tostring(IsPlayerSpell(known.value))))
+		table.insert(lines, ("%s spell %d known: %s"):format(key, known.value, tostring(ns.KnownSpell(known.value))))
 	end
 	toolkit:ShowText(addonName .. " status: select all, then copy", table.concat(lines, "\n"))
 end

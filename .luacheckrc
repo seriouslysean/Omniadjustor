@@ -6,10 +6,10 @@ globals = { "AutoOmniadjustorDB", "SlashCmdList", "SLASH_BOLTGRIP1", "BINDING_HE
 max_line_length = false
 ignore = { "21./self", "212" }
 read_globals = {
-	"C_AddOns", "C_Container", "C_Item", "C_SkillInfo", "ClearOverrideBindings",
+	"C_AddOns", "C_Container", "C_Item", "C_SkillInfo", "C_SpellBook", "ClearOverrideBindings",
 	"ContainerFrameUtil_EnumerateContainerFrames", "ContainerFrameUtil_GetItemButtonAndContainer",
 	"CreateFrame", "debugprofilestop", "Enum", "EventRegistry", "EventUtil", "GameTooltip", "GetBindingKey",
-	"GetBuildInfo", "hooksecurefunc", "InCombatLockdown", "IsAnyBagOpen", "IsPlayerSpell",
+	"GetBuildInfo", "hooksecurefunc", "InCombatLockdown", "IsAnyBagOpen",
 	"ITEM_QUALITY_COLORS", "LibStub", "RAID_CLASS_COLORS", "RegisterStateDriver", "RunNextFrame", "SetOverrideBindingClick",
 	"SETTINGS_KEYBINDINGS_LABEL", "SmartNavigation", "tostringall", "UIParent", "wipe",
 }

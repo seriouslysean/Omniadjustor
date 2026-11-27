@@ -21,6 +21,13 @@ for key, action in pairs(ns.ACTIONS) do
 	action.key = key
 end
 
+-- The player's own spells; IsPlayerSpell is a deprecated shim, nil unless the client loads its fallbacks
+-- (SpellBookDocumentation.lua, IsSpellKnown).
+local function Known(spellID)
+	return C_SpellBook.IsSpellKnown(spellID, Enum.SpellBookSpellBank.Player)
+end
+ns.KnownSpell = Known
+
 local function Rank(skillLine)
 	local info = C_SkillInfo.GetSkillLineInfoByID(skillLine)
 	return info and (info.rank or 0) + (info.modifier or 0) or 0
@@ -62,7 +69,7 @@ function ns.ActionFor(bag, slot)
 		if info.hasLoot then
 			return nil, "box already open"
 		end
-		if IsPlayerSpell(PICK_LOCK) and Rank(LOCKPICKING_SKILL) >= lockNeed then
+		if Known(PICK_LOCK) and Rank(LOCKPICKING_SKILL) >= lockNeed then
 			return ns.ACTIONS.pickLock
 		end
 		local key = KeyFor(lockNeed)
@@ -73,12 +80,12 @@ function ns.ActionFor(bag, slot)
 	end
 	local scrollNeed = ns.SCROLLS[itemID]
 	if scrollNeed then
-		if IsPlayerSpell(COMPREHEND_SCROLL) and Rank(COMPREHENSION_SKILL) >= scrollNeed then
+		if Known(COMPREHEND_SCROLL) and Rank(COMPREHENSION_SKILL) >= scrollNeed then
 			return ns.ACTIONS.comprehend
 		end
 		return nil, ("scroll needs Comprehension %d"):format(scrollNeed)
 	end
-	if IsPlayerSpell(DISENCHANT) and DISENCHANT_QUALITY[info.quality] and not ns.NO_DISENCHANT[itemID] then
+	if Known(DISENCHANT) and DISENCHANT_QUALITY[info.quality] and not ns.NO_DISENCHANT[itemID] then
 		local classID = select(6, C_Item.GetItemInfoInstant(itemID))
 		if DISENCHANT_CLASS[classID] then
 			return ns.ACTIONS.disenchant
