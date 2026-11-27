@@ -5,6 +5,12 @@ local addonName, ns = ...
 ns.toolkit = LibStub("JigBoltgripToolkit-1.0")
 ns.L = LibStub("AceLocale-3.0"):GetLocale(addonName)
 local L = ns.L
+local toolkit = ns.toolkit
+
+-- The addon's color in the toolkit family is a RAID_CLASS_COLORS key the other modules don't use. The working
+-- build's version line names it "omni": the title's capitals alone ("ao") read as nothing.
+ns.module = toolkit:NewModule(addonName, "PALADIN")
+ns.module.short = "omni"
 
 ns.BUTTON_NAME = addonName .. "Button"
 ns.MARKS_BUTTON_NAME = addonName .. "MarksButton"
@@ -18,13 +24,9 @@ _G["BINDING_NAME_" .. ns.MARKS_BINDING] = L["Show Usable Items"]
 ns.DEFAULT_ACT_KEY = "PADRSTICK"
 ns.DEFAULT_MARKS_KEY = "PADLSTICK"
 
-local function GamepadStyle()
-	return InputUtil and InputUtil.IsGamepadUIEnabled and InputUtil.IsGamepadUIEnabled() or false
-end
-
 -- The bag slot the player means: the gamepad cursor's item, else the item under the mouse.
 function ns.TargetSlot()
-	local button = GamepadStyle() and SmartNavigation and SmartNavigation:GetCurrentButton() or ns.hovered
+	local button = toolkit.IsGamepadUI() and SmartNavigation and SmartNavigation:GetCurrentButton() or ns.hovered
 	-- The gamepad cursor also lands on bag bar buttons, which have GetBagID but no slot: only a button the
 	-- bags themselves hold for that bag and slot counts.
 	if button and button.GetBagID and button:IsVisible() then
@@ -60,7 +62,7 @@ button:SetScript("PreClick", function(self)
 	else
 		reason = "no bag item selected or hovered"
 	end
-	ns.Trace(("press: bag %s slot %s: %s"):format(tostring(bag), tostring(slot),
+	toolkit:Trace(ns.module, ("press: bag %s slot %s: %s"):format(tostring(bag), tostring(slot),
 		action and (action.key .. " " .. tostring(action.value)) or reason))
 	if not action then
 		return
@@ -91,8 +93,8 @@ local function ApplyBindings()
 		return
 	end
 	ClearOverrideBindings(owner)
-	if not (GamepadStyle() and ns.BagsOpen()) then
-		ns.Trace("stick keys off: " .. (GamepadStyle() and "bags closed" or "not controller style"))
+	if not (toolkit.IsGamepadUI() and ns.BagsOpen()) then
+		toolkit:Trace(ns.module, "stick keys off: " .. (toolkit.IsGamepadUI() and "bags closed" or "not controller style"))
 		return
 	end
 	local act, marks = not GetBindingKey(ns.BINDING), not GetBindingKey(ns.MARKS_BINDING)
@@ -102,54 +104,47 @@ local function ApplyBindings()
 	if marks then
 		SetOverrideBindingClick(owner, true, ns.DEFAULT_MARKS_KEY, ns.MARKS_BUTTON_NAME)
 	end
-	ns.Trace(("stick keys on: use %s, marks %s (off where the player bound a key)"):format(tostring(act),
+	toolkit:Trace(ns.module, ("stick keys on: use %s, marks %s (off where the player bound a key)"):format(tostring(act),
 		tostring(marks)))
 end
 ns.ApplyBindings = ApplyBindings
 
--- A line in the working build's log while it is logging, nothing in a release (toolkit lib:Trace).
-function ns.Trace(line)
-	if ns.module then
-		ns.toolkit:Trace(ns.module, line)
+function ns.ActKey()
+	return GetBindingKey(ns.BINDING) or (toolkit.IsGamepadUI() and ns.DEFAULT_ACT_KEY) or nil
+end
+
+-- Our own overrides fire UPDATE_BINDINGS too: reapply only when the player's keys changed.
+local boundKeys
+local function BindingsChanged()
+	local keys = table.concat({ tostringall(GetBindingKey(ns.BINDING)) }, " ") .. "|"
+		.. table.concat({ tostringall(GetBindingKey(ns.MARKS_BINDING)) }, " ")
+	if keys ~= boundKeys then
+		boundKeys = keys
+		ApplyBindings()
 	end
 end
 
-function ns.ActKey()
-	return GetBindingKey(ns.BINDING) or (GamepadStyle() and ns.DEFAULT_ACT_KEY) or nil
+-- A frame later, once the opened or closed bag has settled into IsAnyBagOpen.
+local function Later()
+	RunNextFrame(ApplyBindings)
 end
 
-local events = CreateFrame("Frame")
-events:RegisterEvent("PLAYER_LOGIN")
-events:RegisterEvent("PLAYER_REGEN_ENABLED")
-events:RegisterEvent("UPDATE_BINDINGS")
-events:RegisterEvent("INPUT_DEVICE_INTERFACE_TRANSITION")
-events:SetScript("OnEvent", function(_, event)
-	if event == "PLAYER_LOGIN" then
+local events
+events = toolkit:EventFrame(ns.module, {
+	PLAYER_LOGIN = function()
 		ns.InitSettings()
 		-- The working build's log, defined only in a checkout (Troubleshooting.lua); nil in a release.
 		if ns.StartWorkingLog then ns.StartWorkingLog() end
-		--@debug@
-		ns.toolkit:WatchEvents(ns.module, events)
-		--@end-debug@
 		ns.InitMarks()
-		-- A frame later, once the opened or closed bag has settled into IsAnyBagOpen.
-		local function Later()
-			RunNextFrame(ApplyBindings)
-		end
 		EventRegistry:RegisterCallback("ContainerFrame.OpenBag", Later, events)
 		EventRegistry:RegisterCallback("ContainerFrame.CloseBag", Later, events)
-	elseif event == "PLAYER_REGEN_ENABLED" then
-		-- Leaving combat: Clear and the bindings may have been skipped, and the bags may have changed.
+		ApplyBindings()
+	end,
+	-- Leaving combat: Clear and the bindings may have been skipped, and the bags may have changed.
+	PLAYER_REGEN_ENABLED = function()
 		Clear(button)
-	end
-	-- Our own overrides fire UPDATE_BINDINGS too: reapply only when the player's keys changed.
-	if event == "UPDATE_BINDINGS" then
-		local keys = table.concat({ tostringall(GetBindingKey(ns.BINDING)) }, " ") .. "|"
-			.. table.concat({ tostringall(GetBindingKey(ns.MARKS_BINDING)) }, " ")
-		if keys == owner.keys then
-			return
-		end
-		owner.keys = keys
-	end
-	ApplyBindings()
-end)
+		ApplyBindings()
+	end,
+	UPDATE_BINDINGS = BindingsChanged,
+	INPUT_DEVICE_INTERFACE_TRANSITION = ApplyBindings,
+})

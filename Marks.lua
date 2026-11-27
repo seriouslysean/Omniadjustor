@@ -56,14 +56,12 @@ function ns.RefreshMarks()
 	for _, frame in ContainerFrameUtil_EnumerateContainerFrames() do
 		MarkFrame(frame)
 	end
-	if ns.module then
-		ns.toolkit:Time(ns.module, "marks", started)
-	end
+	ns.toolkit:Time(ns.module, "marks", started)
 end
 
 function ns.ToggleMarks()
 	marksOn = not marksOn and ns.BagsOpen()
-	ns.Trace("marks " .. (marksOn and "on" or ns.BagsOpen() and "off" or "off: bags closed"))
+	ns.toolkit:Trace(ns.module, "marks " .. (marksOn and "on" or ns.BagsOpen() and "off" or "off: bags closed"))
 	ns.RefreshMarks()
 end
 
@@ -112,22 +110,16 @@ function ns.InitMarks()
 		RunNextFrame(function()
 			if marksOn and not ns.BagsOpen() then
 				marksOn = false
-				ns.Trace("marks off: bags closed")
+				ns.toolkit:Trace(ns.module, "marks off: bags closed")
 				ns.RefreshMarks()
 			end
 		end)
 	end, ns)
-	local events = CreateFrame("Frame")
-	for _, event in ipairs({ "BAG_UPDATE_DELAYED", "SKILL_LINES_CHANGED", "SPELLS_CHANGED",
-		"EQUIPMENT_SETS_CHANGED", "ITEM_LOCK_CHANGED" }) do
-		events:RegisterEvent(event)
-	end
-	--@debug@
-	ns.toolkit:WatchEvents(ns.module, events)
-	--@end-debug@
-	events:SetScript("OnEvent", function()
+	local function Refresh()
 		if marksOn then
 			ns.RefreshMarks()
 		end
-	end)
+	end
+	ns.toolkit:EventFrame(ns.module, { BAG_UPDATE_DELAYED = Refresh, SKILL_LINES_CHANGED = Refresh,
+		SPELLS_CHANGED = Refresh, EQUIPMENT_SETS_CHANGED = Refresh, ITEM_LOCK_CHANGED = Refresh })
 end

@@ -9,7 +9,7 @@ read_globals = {
 	"C_AddOns", "C_Container", "C_Item", "C_SkillInfo", "ClearOverrideBindings",
 	"ContainerFrameUtil_EnumerateContainerFrames", "ContainerFrameUtil_GetItemButtonAndContainer",
 	"CreateFrame", "debugprofilestop", "Enum", "EventRegistry", "EventUtil", "GameTooltip", "GetBindingKey",
-	"GetBuildInfo", "hooksecurefunc", "InCombatLockdown", "InputUtil", "IsAnyBagOpen", "IsPlayerSpell",
+	"GetBuildInfo", "hooksecurefunc", "InCombatLockdown", "IsAnyBagOpen", "IsPlayerSpell",
 	"ITEM_QUALITY_COLORS", "LibStub", "RAID_CLASS_COLORS", "RunNextFrame", "SetOverrideBindingClick",
 	"SETTINGS_KEYBINDINGS_LABEL", "SmartNavigation", "tostringall", "UIParent",
 }

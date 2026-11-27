@@ -4,12 +4,6 @@ local L = ns.L
 
 local toolkit = ns.toolkit
 
---@debug@
--- A checkout turns on the toolkit's working-build helpers: Lua error popups and a line naming any
--- action the game blocks (toolkit docs/standards.md, "Working build helpers"). Stripped from releases.
-toolkit:EnableWorkingBuild()
---@end-debug@
-
 -- The values that decide what the keys do, in a copyable window.
 local function Status()
 	local function Keys(binding)
@@ -22,7 +16,7 @@ local function Status()
 		addonName .. " " .. (C_AddOns.GetAddOnMetadata(addonName, "Version") or "?"),
 		"Client: " .. table.concat({ GetBuildInfo() }, " ", 1, 4),
 		"Use key: " .. Keys(ns.BINDING) .. ", marks key: " .. Keys(ns.MARKS_BINDING),
-		"Controller style: " .. tostring(InputUtil and InputUtil.IsGamepadUIEnabled and InputUtil.IsGamepadUIEnabled()),
+		"Controller style: " .. tostring(toolkit.IsGamepadUI()),
 		"Bags open: " .. tostring(ns.BagsOpen()) .. ", marks on: " .. tostring(ns.MarksOn()),
 		("Selected item: bag %s slot %s, action %s"):format(tostring(bag), tostring(slot),
 			tostring(action and (action.key .. " " .. tostring(action.value)))),
@@ -40,20 +34,19 @@ table.insert(ns.commands, { action = "status", description = L["Show your keys a
 --@debug@
 -- The toolkit's working-build log: each press and marks change is traced, with blocked actions and
 -- error lines from the game beside them. Stripped from releases.
-local device = { addon = addonName, title = addonName, command = addonName:lower() }
 local handlers = {
 	UI_ERROR_MESSAGE = function(id, message)
-		toolkit:Log(device, ("error %s: %s"):format(tostring(id), tostring(message)))
+		toolkit:Log(ns.module, ("error %s: %s"):format(tostring(id), tostring(message)))
 	end,
 	UNIT_SPELLCAST_SUCCEEDED = function(unit, _, spellID)
 		if unit == "player" then
-			toolkit:Log(device, "cast " .. tostring(spellID))
+			toolkit:Log(ns.module, "cast " .. tostring(spellID))
 		end
 	end,
 }
 
 -- Started by Core.lua at login, after the options.
 function ns.StartWorkingLog()
-	toolkit:StartLog(device, ns.db, handlers)
+	toolkit:StartLog(ns.module, ns.db, handlers)
 end
 --@end-debug@
