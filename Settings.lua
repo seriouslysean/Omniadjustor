@@ -32,6 +32,8 @@ function ns.InitSettings()
 	local toolkit = ns.toolkit
 	local module = toolkit:RegisterModule(addonName, DEVICE_CLASS)
 	ns.module = module
+	-- The working build's version line names the module; the title's capitals alone ("ao") read as nothing.
+	module.short = "omni"
 	toolkit:BuildOptions(module, ns.db, {
 		{ heading = SETTINGS_KEYBINDINGS_LABEL, place = "blizzard", rows = {
 			{ kind = "keybinding", binding = ns.MARKS_BINDING,
