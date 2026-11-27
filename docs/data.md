@@ -12,3 +12,7 @@
 The tables include unobtainable rows (test and deprecated items). They cost nothing: no player holds them.
 
 Spells, all on Forever 1.60.1: Disenchant 13262, Pick Lock 1804 (skill line 633, Lockpicking), Comprehend Scroll 1296017 (skill line 3012, Comprehension).
+
+## Saved data
+
+`AutoOmniadjustorDB` holds the schema number, the two told flags (`marksStickTold`, `actStickTold`: the stick press lines were said once), and in a working build the log.

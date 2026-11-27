@@ -3,10 +3,20 @@
 -- them on and the bags are open.
 local _, ns = ...
 
--- Our overlay per Blizzard item button, kept here and never as a field on their frame.
+-- The overlays are our own frames, only anchored to Blizzard's item buttons: nothing of ours becomes a
+-- child of their frames for gamepad navigation to find (toolkit standards, "Gamepad UI").
+local holder = CreateFrame("Frame", nil, UIParent)
+-- Above the item button's own textures, cooldown and count.
+local OVERLAY_LEVELS = 5
+
+-- Per Blizzard item button, kept here and never as a field on their frame: our overlay, and the button's
+-- action (false for none) since the last change to the bags, the spells or the skills.
 local overlays = setmetatable({}, { __mode = "k" })
+local actions = setmetatable({}, { __mode = "k" })
 local hooked = setmetatable({}, { __mode = "k" })
 local marksOn = false
+-- The item button whose lights circle.
+local selected
 
 function ns.BagsOpen()
 	return IsAnyBagOpen() and true or false
@@ -15,7 +25,7 @@ end
 local function Overlay(itemButton)
 	local overlay = overlays[itemButton]
 	if not overlay then
-		overlay = CreateFrame("Frame", nil, itemButton, "AutoCastOverlayTemplate")
+		overlay = CreateFrame("Frame", nil, holder, "AutoCastOverlayTemplate")
 		overlay:SetAllPoints(itemButton)
 		-- The atlases are gold; desaturated, the vertex color gives each action its own.
 		overlay.Corners:SetDesaturated(true)
@@ -25,8 +35,17 @@ local function Overlay(itemButton)
 	return overlay
 end
 
-local function MarkButton(itemButton, selected)
-	local action = marksOn and itemButton:IsVisible() and ns.ActionFor(itemButton:GetBagID(), itemButton:GetID())
+local function CachedAction(itemButton)
+	local action = actions[itemButton]
+	if action == nil then
+		action = ns.ActionFor(itemButton:GetBagID(), itemButton:GetID()) or false
+		actions[itemButton] = action
+	end
+	return action
+end
+
+local function MarkButton(itemButton)
+	local action = marksOn and itemButton:IsVisible() and CachedAction(itemButton)
 	if not action then
 		if overlays[itemButton] then
 			overlays[itemButton]:Hide()
@@ -34,6 +53,9 @@ local function MarkButton(itemButton, selected)
 		return
 	end
 	local overlay = Overlay(itemButton)
+	-- Bag frames are raised when clicked, so the layer is read each time.
+	overlay:SetFrameStrata(itemButton:GetFrameStrata())
+	overlay:SetFrameLevel(itemButton:GetFrameLevel() + OVERLAY_LEVELS)
 	local r, g, b = action.color:GetRGB()
 	overlay.Corners:SetVertexColor(r, g, b)
 	overlay.Shine:SetVertexColor(r, g, b)
@@ -41,32 +63,69 @@ local function MarkButton(itemButton, selected)
 	overlay:ShowAutoCastEnabled(itemButton == selected)
 end
 
-local function MarkFrame(frame)
-	if not frame:IsShown() then
-		return
+-- Every open bag's items, read again; and no overlay left on a button that is gone.
+function ns.RefreshMarks()
+	--@debug@
+	local started = debugprofilestop()
+	--@end-debug@
+	selected = select(3, ns.TargetSlot())
+	for itemButton, overlay in pairs(overlays) do
+		if not (marksOn and itemButton:IsVisible()) then
+			overlay:Hide()
+		end
 	end
-	local _, _, selected = ns.TargetSlot()
-	for _, itemButton in frame:EnumerateValidItems() do
-		MarkButton(itemButton, selected)
+	if marksOn then
+		for _, frame in ContainerFrameUtil_EnumerateContainerFrames() do
+			if frame:IsShown() then
+				for _, itemButton in frame:EnumerateValidItems() do
+					MarkButton(itemButton)
+				end
+			end
+		end
 	end
+	--@debug@
+	ns.toolkit:Time(ns.module, "marks", started)
+	--@end-debug@
 end
 
-function ns.RefreshMarks()
-	local started = debugprofilestop()
-	for _, frame in ContainerFrameUtil_EnumerateContainerFrames() do
-		MarkFrame(frame)
+-- A cursor move changes only which item's lights circle: the old one and the new one.
+local function SelectionChanged()
+	if not marksOn then
+		return
 	end
-	ns.toolkit:Time(ns.module, "marks", started)
+	local _, _, now = ns.TargetSlot()
+	if now ~= selected then
+		local old = selected
+		selected = now
+		if old then
+			MarkButton(old)
+		end
+		if now then
+			MarkButton(now)
+		end
+	end
 end
 
 function ns.ToggleMarks()
 	marksOn = not marksOn and ns.BagsOpen()
-	ns.toolkit:Trace(ns.module, "marks " .. (marksOn and "on" or ns.BagsOpen() and "off" or "off: bags closed"))
+	wipe(actions)
+	ns.toolkit:Trace(ns.module, "marks %s", marksOn and "on" or ns.BagsOpen() and "off" or "off: bags closed")
 	ns.RefreshMarks()
 end
 
 function ns.MarksOn()
 	return marksOn
+end
+
+-- A bag frame redrew its items (new contents, a sort): read them again.
+local function ItemsUpdated(frame)
+	if not marksOn then
+		return
+	end
+	for _, itemButton in frame:EnumerateValidItems() do
+		actions[itemButton] = nil
+	end
+	ns.RefreshMarks()
 end
 
 -- Each container frame copies its mixin's methods when it is made (CreateFromMixins), so the hook goes on
@@ -75,38 +134,35 @@ local function HookFrames()
 	for _, frame in ContainerFrameUtil_EnumerateContainerFrames() do
 		if not hooked[frame] then
 			hooked[frame] = true
-			hooksecurefunc(frame, "UpdateItems", MarkFrame)
+			hooksecurefunc(frame, "UpdateItems", ItemsUpdated)
 		end
 	end
 end
 
 function ns.InitMarks()
-	-- The mouse's bag item: the bag tooltip the game opens for it (ContainerFrameItemButtonMixin:OnEnter).
-	hooksecurefunc(GameTooltip, "SetBagItem", function(_, bag, slot)
-		local itemButton = ContainerFrameUtil_GetItemButtonAndContainer(bag, slot)
+	-- The mouse's bag item: Blizzard announces each enter and leave of a bag item button
+	-- (ContainerFrameItemButtonMixin:OnEnter and OnLeave), once each, with the button.
+	EventRegistry:RegisterCallback("ContainerFrameItemButton.EnterButton", function(_, itemButton)
 		ns.hovered = itemButton
-		if marksOn then
-			ns.RefreshMarks()
-		end
-	end)
-	GameTooltip:HookScript("OnHide", function()
-		if ns.hovered then
+		SelectionChanged()
+	end, ns)
+	EventRegistry:RegisterCallback("ContainerFrameItemButton.ExitButton", function(_, itemButton)
+		if ns.hovered == itemButton then
 			ns.hovered = nil
-			if marksOn then
-				ns.RefreshMarks()
-			end
 		end
-	end)
+		SelectionChanged()
+	end, ns)
 	if SmartNavigation and SmartNavigation.RegisterCallback then
-		SmartNavigation:RegisterCallback("SelectedButtonUpdated", function()
-			if marksOn then
-				ns.RefreshMarks()
-			end
-		end, ns)
+		SmartNavigation:RegisterCallback("SelectedButtonUpdated", SelectionChanged, ns)
 	end
 	EventRegistry:RegisterCallback("ContainerFrame.OpenBag", HookFrames, ns)
-	-- Closing the bags turns the marks off, so they never wait unseen for the next open.
+	-- A closed bag's overlays go at once; closing the last bag turns the marks off, so they never wait unseen
+	-- for the next open.
 	EventRegistry:RegisterCallback("ContainerFrame.CloseBag", function()
+		if not marksOn then
+			return
+		end
+		ns.RefreshMarks()
 		RunNextFrame(function()
 			if marksOn and not ns.BagsOpen() then
 				marksOn = false
@@ -115,8 +171,10 @@ function ns.InitMarks()
 			end
 		end)
 	end, ns)
+	-- What an item's action depends on changed: read every item again.
 	local function Refresh()
 		if marksOn then
+			wipe(actions)
 			ns.RefreshMarks()
 		end
 	end

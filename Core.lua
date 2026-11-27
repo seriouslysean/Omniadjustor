@@ -62,8 +62,10 @@ button:SetScript("PreClick", function(self)
 	else
 		reason = "no bag item selected or hovered"
 	end
-	toolkit:Trace(ns.module, ("press: bag %s slot %s: %s"):format(tostring(bag), tostring(slot),
-		action and (action.key .. " " .. tostring(action.value)) or reason))
+	if toolkit:IsLogging(ns.module) then
+		toolkit:Trace(ns.module, "press: bag %s slot %s: %s", tostring(bag), tostring(slot),
+			action and (action.key .. " " .. tostring(action.value)) or reason)
+	end
 	if not action then
 		return
 	end
@@ -85,8 +87,16 @@ marksButton:SetScript("OnClick", function()
 	ns.ToggleMarks()
 end)
 
--- Overrides belong to this frame, so clearing them never touches another addon's.
-local owner = CreateFrame("Frame")
+-- Overrides belong to this frame, so clearing them never touches another addon's. A fight can start with
+-- the bags open, and then only restricted code can drop the stick keys: the state driver does it as combat
+-- starts, and PLAYER_REGEN_ENABLED puts them back.
+local owner = CreateFrame("Frame", nil, UIParent, "SecureHandlerStateTemplate")
+owner:SetAttribute("_onstate-fight", [[
+	if newstate == "combat" then
+		self:ClearBindings()
+	end
+]])
+RegisterStateDriver(owner, "fight", "[combat]combat;peace")
 
 local function ApplyBindings()
 	if InCombatLockdown() then
@@ -94,18 +104,21 @@ local function ApplyBindings()
 	end
 	ClearOverrideBindings(owner)
 	if not (toolkit.IsGamepadUI() and ns.BagsOpen()) then
-		toolkit:Trace(ns.module, "stick keys off: " .. (toolkit.IsGamepadUI() and "bags closed" or "not controller style"))
+		toolkit:Trace(ns.module, "stick keys off: %s", toolkit.IsGamepadUI() and "bags closed" or "not controller style")
 		return
 	end
 	local act, marks = not GetBindingKey(ns.BINDING), not GetBindingKey(ns.MARKS_BINDING)
-	if act then
-		SetOverrideBindingClick(owner, true, ns.DEFAULT_ACT_KEY, ns.BUTTON_NAME)
-	end
+	-- Each borrowed stick press is told once, the first time it is taken (toolkit standards, "Game settings").
 	if marks then
 		SetOverrideBindingClick(owner, true, ns.DEFAULT_MARKS_KEY, ns.MARKS_BUTTON_NAME)
+		toolkit:SayOnce(ns.module, ns.db, "marksStickTold", ns.voice.marksStick)
 	end
-	toolkit:Trace(ns.module, ("stick keys on: use %s, marks %s (off where the player bound a key)"):format(tostring(act),
-		tostring(marks)))
+	if act then
+		SetOverrideBindingClick(owner, true, ns.DEFAULT_ACT_KEY, ns.BUTTON_NAME)
+		toolkit:SayOnce(ns.module, ns.db, "actStickTold", ns.voice.actStick)
+	end
+	toolkit:Trace(ns.module, "stick keys on: use %s, marks %s (off where the player bound a key)", tostring(act),
+		tostring(marks))
 end
 ns.ApplyBindings = ApplyBindings
 

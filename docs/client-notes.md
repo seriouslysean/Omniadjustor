@@ -5,6 +5,10 @@ Read in Blizzard's UI source for Forever 1.60.1 (`Gethe/wow-ui-source`, `forever
 - Forever loads Mainline `ContainerFrame.lua` with Camelot overrides (`Blizzard_UIPanels_Game.toc`). The gamepad UI forces the combined bags.
 - The gamepad bags' footer binds A, B, X, Y, the shoulders and Back (`ContainerFrameCombinedBagsMixin:SetupGamepad`); SmartNavigation binds the D-pad, A, B and the right stick; `FrameControlsManager` binds both triggers. The stick presses are left free.
 - `SmartNavigation:GetCurrentButton()` returns the focused frame; `SelectedButtonUpdated` fires when it changes.
+- A bag item button announces the mouse on `EventRegistry`: "ContainerFrameItemButton.EnterButton" and "ExitButton", with the button (`ContainerFrameItemButtonMixin:OnEnter`, `OnLeave`). `GameTooltip:SetBagItem` is a poor hover signal: the button's `UpdateTooltip` is its `OnUpdate`, which sets the tooltip again on every tooltip refresh.
+- `ContainerFrame.CloseBag` fires from each container frame's `OnHide`, so it also fires when another window hides the bags.
+- Override bindings set from addon code cannot be cleared in combat, except by restricted code on a secure owner: `self:ClearBindings()` in a `SecureHandlerStateTemplate` state snippet (`RestrictedFrames.lua`). The owner here does it on `[combat]`.
+- `INPUT_DEVICE_INTERFACE_TRANSITION (newMode, oldMode)` is documented for this client (`InputDocumentation.lua`), and Blizzard's `InputUtil.lua` handles it by tearing down one interface style and setting up the other without a reload. The toolkit's client notes say a style change reloads the UI; the source says it need not. The module reapplies its keys on the event either way.
 - A secure button with `type = spell` and `target-bag`/`target-slot` casts, then uses the slot if the spell waits for an item target (`SecureTemplates.lua`, `OnActionButtonClick`). `type = item` with the same targets uses a key on a box.
 - Container frames copy `ContainerFrameMixin` when made (`CreateFromMixins`), so a hook on the mixin misses them; hook each frame's `UpdateItems`.
 - `AutoCastOverlayTemplate` (`Blizzard_UIPanelTemplates/Mainline/AutoCastTemplates.xml`) is a standalone frame: `Corners` always, `Shine` rotating when `ShowAutoCastEnabled(true)`.
@@ -12,7 +16,8 @@ Read in Blizzard's UI source for Forever 1.60.1 (`Gethe/wow-ui-source`, `forever
 
 ## Untested in game
 
-- Whether the marks overlay, a child frame of each Blizzard item button, upsets gamepad navigation of the bags (toolkit standards, "Gamepad UI": nothing of ours on Blizzard's frames). It takes no mouse input, so it should not be a navigation target.
+- Whether the marks overlays, our own frames anchored to Blizzard's item buttons at the button's strata and five levels above it, draw over the item and stay put as bag frames are raised.
+- Whether the combat state driver drops the stick keys at the first moment of a fight with the bags open, and `PLAYER_REGEN_ENABLED` brings them back.
 
 - Whether our priority overrides on the stick presses win while the gamepad bags hold focus.
 - Whether `ContainerItemInfo.hasLoot` is false on a locked box and true once picked.
