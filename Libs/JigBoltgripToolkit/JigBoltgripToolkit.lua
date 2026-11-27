@@ -1,6 +1,6 @@
 -- Shared home for Jig Boltgrip's Toolkit modules. Each module embeds this file; LibStub keeps the newest.
 -- One Settings category for the toolkit, one subcategory per installed module.
-local MAJOR, MINOR = "JigBoltgripToolkit-1.0", 64
+local MAJOR, MINOR = "JigBoltgripToolkit-1.0", 72
 local lib = LibStub:NewLibrary(MAJOR, MINOR)
 if not lib then
 	return
@@ -18,8 +18,11 @@ do
 		"%s commands:", "Troubleshooting", "List these commands",
 		"Prints these commands in your chat window, with what each one does.",
 		"Commands", "Type these in chat, or run them here. /%s help lists them all.", "Run",
-		"Working Build", "Reload the interface, switch the working log and read it. Working builds only.",
-		"Links", "Copy link", "Website", "CurseForge", "Find it in Options, then %s, %s, %s.",
+		"Working Build", "Read the working log. Working builds only.",
+		"Working Log", "Show",
+		"Opens every module's working log in the copy window.",
+		"Hey there! I like to keep simplicity in mind with the tools I create, and I don't need much. I've put together a toolkit of the features I find most useful while adventuring in the world.",
+		"Each device does one thing, and (hopefully) does it well. I hope they help you on your journey, too. Safe travels!", "Links", "Copy link", "Website", "CurseForge", "Find it in Options, then %s, %s, %s.",
 		"Open the options", "Saved data is from a newer version of %s; it was left unchanged.",
 		"Self Found", "Public", "Short range.", "Medium range.", "Long range.",
 		"Also tracks what your party, guild and friends find.", "Boltgrip's %s %s.",
@@ -35,13 +38,17 @@ lib.records = lib.records or {} -- module records made by NewModule, by addon na
 -- Header for modules' key bindings: a module's Bindings.xml uses category="BINDING_HEADER_JIGBOLTGRIPTOOLKIT".
 BINDING_HEADER_JIGBOLTGRIPTOOLKIT = lib.title
 
--- Settings pages use only Blizzard's vertical-layout initializers, so they look native and the Settings
--- search finds them (it searches vertical layouts only: Blizzard_SettingsPanel.lua). Button rows pass
--- false for search tags, as Blizzard does.
+-- Module pages use only Blizzard's vertical-layout initializers, so the Settings search finds them. The toolkit's own
+-- page is an About page (the another addon shape) on Blizzard's canvas page, since no settings row wraps a paragraph
+-- (docs/options.md, "Toolkit page").
+local ABOUT_LINKS = { { "GitHub", "https://github.com/seriouslysean/JigBoltgripToolkit" } }
+local ABOUT_WIDTH = 560
+
 function lib:GetCategory()
 	if not self.category then
-		self.category, self.layout = Settings.RegisterVerticalLayoutCategory(self.title)
-		self.layout:AddInitializer(CreateSettingsListSectionHeaderInitializer(ADDONS or "AddOns"))
+		self.aboutFrame = CreateFrame("Frame")
+		self.aboutFrame:SetScript("OnShow", function(frame) lib:FillAbout(frame) end)
+		self.category = Settings.RegisterCanvasLayoutCategory(self.aboutFrame, self.title)
 		-- Open in the AddOns list, so the modules show; Blizzard reads the flag securely (Blizzard_Category.lua:114-123).
 		self.category:SetExpanded(true)
 		Settings.RegisterAddOnCategory(self.category)
@@ -278,18 +285,19 @@ function lib:RegisterModule(addonName, class)
 	end
 	local title = C_AddOns.GetAddOnMetadata(addonName, "Title")
 	local notes = C_AddOns.GetAddOnMetadata(addonName, "Notes")
-	local parent, parentLayout = self:GetCategory()
+	local parent = self:GetCategory()
 	local category, layout = Settings.RegisterVerticalLayoutSubcategory(parent, title)
 	local module = self.records[addonName] or { addon = addonName }
 	module.title, module.notes, module.category, module.layout = title, notes, category, layout
 	module.class = class or module.class
 	table.insert(self.modules, module)
-	-- The button is always there; OpenOptions decides at the press whether the gamepad interface is on.
-	parentLayout:AddInitializer(CreateSettingsButtonInitializer(title, CONTEXT_ACTION_LABEL_OPEN, function()
-		lib:OpenOptions(module)
-	end, notes, false))
 	return module
 end
+
+-- No Open row per module: the AddOns list already shows each module's page under the toolkit, and under the gamepad
+-- interface a button could only say where the page is (docs/options.md, "Toolkit page"). Kept empty because
+-- MINOR 66 to 69 copies call it from their working-build rows.
+function lib:AddModuleRows() end
 
 -- Selecting our category from addon code is blocked under the gamepad interface (docs/standards.md, "Gamepad UI");
 -- there the player is told where the page is instead.
@@ -531,10 +539,8 @@ function lib:StartLog(module, saved, handlers)
 		self.logWriter:RegisterEvent("PLAYER_LOGOUT")
 		self.logWriter:SetScript("OnEvent", WriteTimings)
 	end
-	-- A working build logs from the start; /boltgrip watch off is remembered, and a paused log stays as it is.
-	if saved.watch == false then
-		return
-	end
+	-- A working build always logs: there is no switch to turn it off (docs/standards.md, "Working build").
+	saved.watch = nil
 	-- Session header: one line per load, so each log reads on its own.
 	local version, build = GetBuildInfo()
 	self:Log(module, "")
@@ -722,33 +728,15 @@ end
 -- One switch and one viewer for every module that started a log. Release builds start none, so these
 -- do nothing there and are not listed.
 local WORKING_BUILD_ROWS = {
-	"/boltgrip watch on|off - Pause or resume logging what each addon sees (on by default)",
 	"/boltgrip log [all|clear] - Show every addon's log; \"all\" shows everything kept, \"clear\" empties them",
 }
 
 local function KitCommand(name, word)
-	if #lib.logOrder == 0 or (name ~= "watch" and name ~= "log") then
+	if #lib.logOrder == 0 or name ~= "log" then
 		return false
 	end
 	word = (word or ""):lower()
-	if name == "watch" then
-		-- Anything but on, off or nothing is a typo: show the usage rather than guess.
-		if word ~= "on" and word ~= "off" and word ~= "" then
-			lib:Print(WORKING_BUILD_ROWS[1])
-			return true
-		end
-		local anyOn, titles = false, {}
-		for _, addon in ipairs(lib.logOrder) do
-			anyOn = anyOn or lib.logs[addon].watching ~= nil
-		end
-		local on = word == "on" or (word == "" and not anyOn)
-		for _, addon in ipairs(lib.logOrder) do
-			local module = lib.logs[addon].module
-			lib:SetWatch(module, on, true)
-			titles[#titles + 1] = module.title
-		end
-		lib:Print(("Watch %s: %s."):format(on and "enabled" or "disabled", table.concat(titles, ", ")))
-	elseif word == "clear" then
+	if word == "clear" then
 		for _, addon in ipairs(lib.logOrder) do
 			local saved = lib.logs[addon].saved
 			saved.devLog, saved.devLogRun = {}, nil
@@ -760,7 +748,7 @@ local function KitCommand(name, word)
 		end
 		lib:ShowAllLogs(word == "all")
 	else
-		lib:Print(WORKING_BUILD_ROWS[2])
+		lib:Print(WORKING_BUILD_ROWS[1])
 	end
 	return true
 end
@@ -956,16 +944,49 @@ function lib:BuildOptions(module, db, sections)
 	return settings
 end
 
--- Closing sections every module page shares: commands and links.
--- Working builds get buttons, since a gamepad has no keyboard. The toolkit's page holds only what is the kit's: reload, the
--- shared watch switch and the log viewer. A module's own development commands go on its own page.
-local function AddKitWorkingRows()
-	local _, layout = lib:GetCategory()
-	layout:AddInitializer(CreateSettingsListSectionHeaderInitializer(L["Working Build"],
-		L["Reload the interface, switch the working log and read it. Working builds only."]))
-	layout:AddInitializer(CreateSettingsButtonInitializer(RELOADUI, L["Run"], function() C_UI.Reload() end, RELOADUI, false))
-	for _, row in ipairs({ { "/boltgrip watch", "watch" }, { "/boltgrip log", "log" }, { "/boltgrip log clear", "log", "clear" } }) do
-		layout:AddInitializer(CreateSettingsButtonInitializer(row[1], L["Run"], function() KitCommand(row[2], row[3]) end, row[1], false))
+-- Working builds get buttons, since a gamepad has no keyboard. The toolkit's page holds only the kit's watch switch and
+-- log viewer, named with the verb on the button as Blizzard's rows are; no reload row, the game menu has one
+-- (docs/options.md, "Toolkit page"). A module's own development commands go on its own page.
+local function AboutText(frame, previous, font, text, gap)
+	local line = frame:CreateFontString(nil, "ARTWORK", font)
+	line:SetPoint("TOPLEFT", previous, previous == frame and "TOPLEFT" or "BOTTOMLEFT", previous == frame and 16 or 0,
+		previous == frame and -16 or -(gap or 8))
+	line:SetWidth(ABOUT_WIDTH)
+	line:SetJustifyH("LEFT")
+	line:SetText(text)
+	return line
+end
+
+local function AboutButton(frame, previous, text, onClick)
+	local button = CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")
+	button:SetText(text)
+	button:SetSize(button:GetTextWidth() + 40, 22)
+	button:SetPoint("TOPLEFT", previous, "BOTTOMLEFT", 0, -6)
+	button:SetScript("OnClick", onClick)
+	return button
+end
+
+-- Built on first show, when every module has registered; Blizzard fonts and buttons only.
+function lib:FillAbout(frame)
+	if frame.filled then return end
+	frame.filled = true
+	local last = AboutText(frame, frame, "GameFontNormalHuge", self.title)
+	last = AboutText(frame, last, "GameFontHighlight", L["Hey there! I like to keep simplicity in mind with the tools I create, and I don't need much. I've put together a toolkit of the features I find most useful while adventuring in the world."], 16)
+	last = AboutText(frame, last, "GameFontHighlight", L["Each device does one thing, and (hopefully) does it well. I hope they help you on your journey, too. Safe travels!"], 10)
+	local modules = {}
+	for _, module in ipairs(self.modules) do table.insert(modules, module) end
+	table.sort(modules, function(a, b) return (a.title or a.addon):lower() < (b.title or b.addon):lower() end)
+	for i, module in ipairs(modules) do
+		last = AboutText(frame, last, "GameFontHighlightSmall", NORMAL_FONT_COLOR:WrapTextInColorCode(module.title)
+			.. (module.notes and (" - " .. module.notes) or ""), i == 1 and 16 or 4)
+	end
+	for _, link in ipairs(ABOUT_LINKS) do
+		last = AboutText(frame, last, "GameFontHighlightSmall", link[1] .. ": " .. link[2], 16)
+		last = AboutButton(frame, last, L["Copy link"], function() ShowLink(self.title .. ": " .. link[1], link[2]) end)
+	end
+	if self.kitWorkingRows then
+		last = AboutText(frame, last, "GameFontNormal", L["Working Build"], 16)
+		AboutButton(frame, last, L["Working Log"], function() KitCommand("log") end)
 	end
 end
 
@@ -976,17 +997,16 @@ local function AddWorkingRows(module)
 	end
 	if not lib.kitWorkingRows then
 		lib.kitWorkingRows = true
-		AddKitWorkingRows()
 	end
 	if #working == 0 then return end
 	module.layout:AddInitializer(CreateSettingsListSectionHeaderInitializer(L["Working Build"]))
 	for _, entry in ipairs(working) do
-		module.layout:AddInitializer(CreateSettingsButtonInitializer("/" .. command.name .. " " .. entry.action, L["Run"],
-			function() entry.run("") end, entry.description, false))
+		module.layout:AddInitializer(CreateSettingsButtonInitializer(entry.label or ("/" .. command.name .. " " .. entry.action),
+			entry.button or L["Run"], function() entry.run("") end, entry.description, false))
 	end
 end
 
--- Working builds name themselves in the bottom-left corner as "jbg57 / rv.a81c4ef@08 / sc.7bd31fa+@42": kit MINOR, then
+-- Working builds name themselves in the top-left corner as "jbg57 / rv.a81c4ef@08 / sc.7bd31fa+@42": kit MINOR, then
 -- each module's short name (module.short, else the capitals of its title) and the first word of its TOC Version.
 function lib:ShowBuilds()
 	local parts = { "jbg" .. MINOR }
@@ -1000,7 +1020,7 @@ function lib:ShowBuilds()
 	end
 	if not self.buildText then
 		self.buildText = UIParent:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-		self.buildText:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", 4, 4)
+		self.buildText:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 4, -4)
 	end
 	self.buildText:SetText(table.concat(parts, " / "))
 end
@@ -1042,7 +1062,7 @@ function lib:FinishModule(module)
 			for _, entry in ipairs(rows) do
 				-- The button's click handler gets the button, not typed words: run it as the bare command.
 				module.layout:AddInitializer(CreateSettingsButtonInitializer(
-					"/" .. command.name .. " " .. entry.action, L["Run"], function() entry.run("") end,
+					entry.label or ("/" .. command.name .. " " .. entry.action), entry.button or L["Run"], function() entry.run("") end,
 					entry.note and (entry.description .. "\n" .. entry.note) or entry.description, false))
 			end
 		end
