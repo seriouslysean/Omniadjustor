@@ -43,7 +43,7 @@ A module of Jig Boltgrip's Toolkit. Every module follows the toolkit's shared [s
 | `docs/client-notes.md` | What the client does, as read in Blizzard's source or seen in game |
 | `docs/data.md` | The seed tables and the queries behind them |
 
-Decisions, this module's included, live in the toolkit's one [docs/decisions.md](https://github.com/seriouslysean/JigBoltgripToolkit/blob/main/docs/decisions.md), under the "(AutoOmniadjustor)" sections.
+Decisions, this module's included, live in the toolkit's [docs/decisions/](https://github.com/seriouslysean/JigBoltgripToolkit/blob/main/docs/decisions/README.md) folder, one numbered file each, scope AutoOmniadjustor.
 
 ## Checks
 
