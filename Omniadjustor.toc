@@ -5,6 +5,7 @@
 ## Author: Jig Boltgrip
 ## Version: @project-version@
 ## X-License: GPL-3.0
+## X-Website: https://github.com/seriouslysean/Omniadjustor
 ## SavedVariables: OmniadjustorDB
 ## IconTexture: Interface\Icons\Trade_Engineering
 
