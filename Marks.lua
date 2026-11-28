@@ -176,13 +176,14 @@ function ns.InitMarks()
 			end
 		end)
 	end, ns)
-	-- What an item's action depends on changed: read every item again.
-	local function Refresh()
+	-- What an item's action depends on changed: read every item again, once for a burst (a loot or a move sends
+	-- several in one frame).
+	local Refresh = ns.toolkit:Coalesce(ns.module, function()
 		if marksOn then
 			wipe(actions)
 			ns.RefreshMarks()
 		end
-	end
+	end, nil, "marks events")
 	ns.toolkit:EventFrame(ns.module, { BAG_UPDATE_DELAYED = Refresh, SKILL_LINES_CHANGED = Refresh,
 		SPELLS_CHANGED = Refresh, EQUIPMENT_SETS_CHANGED = Refresh, ITEM_LOCK_CHANGED = Refresh })
 end
