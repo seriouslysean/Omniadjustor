@@ -20,7 +20,8 @@ for key, action in pairs(ns.ACTIONS) do
 	action.key = key
 end
 
--- An item Disenchant is for but the game refuses: marked in the game's disabled grey, never cast.
+-- An item Disenchant is for but the game or the player's options refuse: marked in the game's disabled grey, never
+-- cast.
 ns.GREYED = { key = "greyed", greyed = true, color = DISABLED_FONT_COLOR }
 
 -- The player's own spells; IsPlayerSpell is a deprecated shim, nil unless the client loads its fallbacks
@@ -94,11 +95,22 @@ function ns.ActionFor(bag, slot)
 			if C_Container.GetContainerItemQuestInfo(bag, slot).isQuestItem then
 				return ns.GREYED, "quest item"
 			end
+			-- Disenchanting can't be undone, so an item whose level and item set have not loaded is refused;
+			-- asking loads it, and GET_ITEM_INFO_RECEIVED reads the marks again.
+			local level, _, _, _, _, _, _, _, _, _, _, _, setID = select(4, C_Item.GetItemInfo(itemID))
+			if not level then
+				return ns.GREYED, "item data not loaded"
+			end
 			-- The game's own table holds no skill rank for Disenchant on this client, only item levels
-			-- (docs/data.md). An uncached item's level is unknown: the game decides.
-			local level = select(4, C_Item.GetItemInfo(itemID))
-			if level and (level < range[1] or level > range[2]) then
+			-- (docs/data.md).
+			if level < range[1] or level > range[2] then
 				return ns.GREYED, ("item level %d, Disenchant takes %d to %d"):format(level, range[1], range[2])
+			end
+			if info.quality == Enum.ItemQuality.Epic and not ns.charDB.allowEpics then
+				return ns.GREYED, "epic, Allow Epics is off"
+			end
+			if setID and not ns.charDB.allowItemSets then
+				return ns.GREYED, ("in item set %d, Allow Item Sets is off"):format(setID)
 			end
 			return ns.ACTIONS.disenchant
 		end

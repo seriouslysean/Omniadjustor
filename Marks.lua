@@ -144,6 +144,16 @@ local function HookFrames()
 	end
 end
 
+-- What an item's action depends on changed: read every item again, once for a burst (a loot or a move sends
+-- several in one frame).
+local Refresh = ns.toolkit:Coalesce(ns.module, function()
+	if marksOn then
+		wipe(actions)
+		ns.RefreshMarks()
+	end
+end, nil, "marks events")
+ns.RefreshItems = Refresh
+
 function ns.InitMarks()
 	-- The mouse's bag item: Blizzard announces each enter and leave of a bag item button
 	-- (ContainerFrameItemButtonMixin:OnEnter and OnLeave), once each, with the button.
@@ -176,14 +186,12 @@ function ns.InitMarks()
 			end
 		end)
 	end, ns)
-	-- What an item's action depends on changed: read every item again, once for a burst (a loot or a move sends
-	-- several in one frame).
-	local Refresh = ns.toolkit:Coalesce(ns.module, function()
-		if marksOn then
-			wipe(actions)
-			ns.RefreshMarks()
-		end
-	end, nil, "marks events")
 	ns.toolkit:EventFrame(ns.module, { BAG_UPDATE_DELAYED = Refresh, SKILL_LINES_CHANGED = Refresh,
-		SPELLS_CHANGED = Refresh, EQUIPMENT_SETS_CHANGED = Refresh, ITEM_LOCK_CHANGED = Refresh })
+		SPELLS_CHANGED = Refresh, EQUIPMENT_SETS_CHANGED = Refresh, ITEM_LOCK_CHANGED = Refresh,
+		-- A failed load is not read again: reading asks for it once more, and it would fail in a loop.
+		GET_ITEM_INFO_RECEIVED = function(_, success)
+			if success then
+				Refresh()
+			end
+		end })
 end

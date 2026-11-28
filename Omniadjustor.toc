@@ -7,6 +7,7 @@
 ## X-License: GPL-3.0
 ## X-Website: https://github.com/seriouslysean/Omniadjustor
 ## SavedVariables: OmniadjustorDB
+## SavedVariablesPerCharacter: OmniadjustorCharDB
 ## IconTexture: Interface\Icons\Trade_Engineering
 
 Libs\LibStub\LibStub.lua

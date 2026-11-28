@@ -7,6 +7,12 @@ local L = LibStub("AceLocale-3.0"):NewLocale(addonName, "enUS", true)
 
 L["Use on Selected Item"] = true
 L["Show Usable Items"] = true
+L["Allow Epics"] = true
+L["Lets your use key disenchant epic items."] = true
+L["An epic in an item set also needs Allow Item Sets."] = true
+L["Allow Item Sets"] = true
+L["Lets your use key disenchant pieces of item sets."] = true
+L["An epic in an item set also needs Allow Epics."] = true
 L["Show your keys and the selected item's action"] = true
 L["clicks into place"] = true
 L["Left stick press engaged! Marks usable items while the bags are open!"] = true

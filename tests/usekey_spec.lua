@@ -10,13 +10,13 @@ local ADDON = "Omniadjustor"
 local function load()
 	client.ClearFrames()
 	local ns = {}
-	client.unset[ADDON .. "DB"] = true
+	client.unset[ADDON .. "DB"], client.unset[ADDON .. "CharDB"] = true, true
 	for line in io.lines(ADDON .. ".toc") do
 		if line ~= "" and not line:find("^##") then
 			assert(loadfile((line:gsub("\\", "/"))))(ADDON, ns)
 		end
 	end
-	client.unset[ADDON .. "DB"] = nil
+	client.unset[ADDON .. "DB"], client.unset[ADDON .. "CharDB"] = nil, nil
 	return ns
 end
 
@@ -47,17 +47,26 @@ describe("use key", function()
 	end)
 end)
 
--- The real ActionFor on one green weapon in bag 0 slot 1, on a character that knows Disenchant.
-local function disenchantPress(itemLevel, isQuestItem)
+-- The real ActionFor on one weapon in bag 0 slot 1 (a green of item level 20 unless the case says otherwise), on a
+-- character that knows Disenchant.
+local function disenchantPress(case)
+	-- The client's number for epic, the one bag slots report.
+	rawset(Enum, "ItemQuality", { Epic = 4 })
+	rawset(_G, "ITEM_QUALITY_COLORS", { [4] = { color = {} } })
 	local ns = load()
+	ns.charDB = { allowEpics = case.allowEpics or false, allowItemSets = case.allowItemSets or false }
 	rawset(_G, "C_Container", {
-		GetContainerItemInfo = function() return { itemID = 1, quality = 2 } end,
-		GetContainerItemEquipmentSetInfo = function() return false end,
-		GetContainerItemQuestInfo = function() return { isQuestItem = isQuestItem, isActive = false } end,
+		GetContainerItemInfo = function() return { itemID = 1, quality = case.quality or 2 } end,
+		GetContainerItemEquipmentSetInfo = function() return case.equipmentSet or false end,
+		GetContainerItemQuestInfo = function() return { isQuestItem = case.quest or false, isActive = false } end,
 	})
 	rawset(_G, "C_Item", {
 		GetItemInfoInstant = function() return 1, nil, nil, nil, nil, 2 end,
-		GetItemInfo = function() return nil, nil, nil, itemLevel end,
+		-- The client's return order: the item level is the 4th value, the item set the 16th.
+		GetItemInfo = function()
+			if case.unloaded then return nil end
+			return "name", "link", case.quality or 2, case.level or 20, 1, "", "", 1, "", 1, 1, 2, 7, 1, 0, case.set, false, ""
+		end,
 	})
 	rawset(_G, "C_SpellBook", { IsSpellKnown = function(spellID) return spellID == ns.ACTIONS.disenchant.value end })
 	local attributes = {}
@@ -69,16 +78,24 @@ local function disenchantPress(itemLevel, isQuestItem)
 	return attributes.spell
 end
 
--- Items Disenchant can't take are shown grey and never cast.
+-- Disenchanting can't be undone: a refused item is never cast on.
 describe("Disenchant", function()
 	for _, case in ipairs({
-		{ "casts on a weapon in the game's item levels", 20, false, 13262 },
-		{ "refuses a weapon below the lowest item level", 4, false, nil },
-		{ "refuses a quest item", 20, true, nil },
+		{ "casts on a weapon in the game's item levels", spell = 13262 },
+		{ "refuses a weapon below the lowest item level", level = 4 },
+		{ "refuses a quest item", quest = true },
+		{ "refuses an item whose data has not loaded", unloaded = true },
+		{ "refuses an equipment set item with both options on", equipmentSet = true, allowEpics = true, allowItemSets = true },
+		{ "refuses a legendary with both options on", quality = 5, level = 60, allowEpics = true, allowItemSets = true },
+		{ "refuses an epic while Allow Epics is off", quality = 4, level = 60 },
+		{ "casts on an epic while Allow Epics is on", quality = 4, level = 60, allowEpics = true, spell = 13262 },
+		{ "refuses an item set piece while Allow Item Sets is off", set = 162 },
+		{ "casts on an item set piece while Allow Item Sets is on", set = 162, allowItemSets = true, spell = 13262 },
+		{ "refuses an epic item set piece with only Allow Epics on", quality = 4, level = 60, set = 162, allowEpics = true },
+		{ "refuses an epic item set piece with only Allow Item Sets on", quality = 4, level = 60, set = 162, allowItemSets = true },
 	}) do
 		it(case[1], function()
-			assert.equals(case[4], disenchantPress(case[2], case[3]))
+			assert.equals(case.spell, disenchantPress(case))
 		end)
 	end
 end)
-

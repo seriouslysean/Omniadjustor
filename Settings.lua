@@ -1,6 +1,7 @@
 -- GPL-3.0 with additional terms under section 7: README.md, "License".
 
 local addonName, ns = ...
+local L = ns.L
 
 -- Player commands; Troubleshooting.lua adds diagnostics. One table drives the chat help and the
 -- Commands rows; the kit adds the options entry.
@@ -10,8 +11,12 @@ ns.commands = ns.commands or {}
 local SCHEMA = 0
 local MIGRATIONS = {}
 
+-- Per character, and off: a wrong press destroys the item.
+local CHARACTER_DEFAULTS = { allowEpics = false, allowItemSets = false }
+
 EventUtil.ContinueOnAddOnLoaded(addonName, function()
-	ns.db = ns.toolkit:LoadSaved(ns.module, addonName .. "DB", { schema = SCHEMA, migrations = MIGRATIONS, defaults = {} })
+	ns.db, ns.charDB = ns.toolkit:LoadSaved(ns.module, addonName .. "DB", { schema = SCHEMA, migrations = MIGRATIONS,
+		defaults = {}, character = addonName .. "CharDB", characterDefaults = CHARACTER_DEFAULTS })
 	-- Listed at load, so the toolkit's Once-Only Lines reset clears them before a stick is ever borrowed.
 	ns.toolkit:RememberOnce(ns.module, ns.db, "marksStickTold")
 	ns.toolkit:RememberOnce(ns.module, ns.db, "actStickTold")
@@ -24,7 +29,16 @@ end)
 function ns.InitSettings()
 	local toolkit = ns.toolkit
 	local module = toolkit:RegisterModule(addonName)
-	toolkit:BuildOptions(module, ns.db, {
+	toolkit:BuildOptions(module, ns.charDB, {
+		{ heading = ROLL_DISENCHANT, place = "features", rows = {
+			{ kind = "checkbox", key = "allowEpics", label = L["Allow Epics"], default = CHARACTER_DEFAULTS.allowEpics,
+				tooltip = L["Lets your use key disenchant epic items."],
+				note = L["An epic in an item set also needs Allow Item Sets."], onChange = ns.RefreshItems },
+			{ kind = "checkbox", key = "allowItemSets", label = L["Allow Item Sets"],
+				default = CHARACTER_DEFAULTS.allowItemSets,
+				tooltip = L["Lets your use key disenchant pieces of item sets."],
+				note = L["An epic in an item set also needs Allow Epics."], onChange = ns.RefreshItems },
+		} },
 		{ heading = SETTINGS_KEYBINDINGS_LABEL, place = "blizzard", rows = {
 			-- A key binding row shows no tooltip or note; the binding's name says what the key does.
 			{ kind = "keybinding", binding = ns.MARKS_BINDING },

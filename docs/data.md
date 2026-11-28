@@ -10,10 +10,14 @@
 | `NO_DISENCHANT` | `ItemSparse`, `Item` | Weapon or armor (`ClassID` 2, 4), quality 2 to 4, with `Flags_0 & 0x8000` |
 | `DISENCHANT_LEVELS` | `ItemDisenchantLoot` | Per weapon and armor class and quality 2 to 4, the lowest `MinLevel` and highest `MaxLevel`. The generator refuses a row with `SkillRequired` other than 0, a row for one subclass, or a gap between ranges: on build 1.60.1.71139 every row needs skill 0, so no skill is checked (greens and blues 5 to 99, epics 40 to 99). Unconfirmed in game: the levels are read as item levels, and guides for this client disagree on item level or required level |
 
+The `ItemSparse` export is incomplete. On build 1.60.1.71139, 11,159 of 19,080 weapon and armor rows in `Item` have no `ItemSparse` row, the Wailing Caverns "of the Fang" set (10410 to 10413, 6473) among them; how many of them drop in the game is unknown. `NO_DISENCHANT`, `LOCKBOXES`, `KEYS` and `SCROLLS` can miss items for that reason. A missing `NO_DISENCHANT` item shows as disenchantable and the game refuses the cast. Item sets are read from the game (`C_Item.GetItemInfo`, `setID`), never from this data.
+
 The tables include unobtainable rows (test and deprecated items). They cost nothing: no player holds them.
 
 Spells, all on Forever 1.60.1: Disenchant 13262, Pick Lock 1804 (skill line 633, Lockpicking), Comprehend Scroll 1296017 (skill line 3012, Comprehension).
 
 ## Saved data
+
+`OmniadjustorCharDB`, per character, holds the schema number and the options (`allowEpics`, `allowItemSets`).
 
 `OmniadjustorDB` holds the schema number, the two told flags (`marksStickTold`, `actStickTold`: the stick press lines were said once), `onceKeys` (the toolkit's list of those flags, so its Once-Only Lines reset can clear them), and in a working build the log.
