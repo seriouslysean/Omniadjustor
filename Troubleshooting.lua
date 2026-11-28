@@ -13,7 +13,8 @@ local function Status()
 		return #keys > 0 and table.concat(keys, ", ") or "not bound"
 	end
 	local bag, slot = ns.TargetSlot()
-	local action = bag and ns.ActionFor(bag, slot)
+	local action, reason
+	if bag then action, reason = ns.ActionFor(bag, slot) end
 	local lines = {
 		addonName .. " " .. (C_AddOns.GetAddOnMetadata(addonName, "Version") or "?"),
 		"Client: " .. table.concat({ GetBuildInfo() }, " ", 1, 4),
@@ -21,7 +22,7 @@ local function Status()
 		"Controller style: " .. tostring(toolkit.IsGamepadUI()),
 		"Bags open: " .. tostring(ns.BagsOpen()) .. ", marks on: " .. tostring(ns.MarksOn()),
 		("Selected item: bag %s slot %s, action %s"):format(tostring(bag), tostring(slot),
-			tostring(action and (action.key .. " " .. tostring(action.value)))),
+			action and (action.key .. " " .. tostring(action.value or reason)) or tostring(reason)),
 	}
 	for key, known in pairs(ns.ACTIONS) do
 		table.insert(lines, ("%s spell %d known: %s"):format(key, known.value, tostring(ns.KnownSpell(known.value))))

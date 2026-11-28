@@ -1,7 +1,7 @@
 """Generate Data/Seed.lua from Blizzard's data tables for one game build.
 
 Inputs: a folder of CSV exports from wago.tools for the build, not committed:
-  for t in ItemSparse Item Lock ItemEffect ItemXItemEffect SpellEffect; do
+  for t in ItemSparse Item Lock ItemEffect ItemXItemEffect SpellEffect ItemDisenchantLoot; do
     curl -fsS "https://wago.tools/db2/$t/csv?build=<build>" -o "<folder>/$t.csv"; done
 
 Usage: python3 -I tools/seed.py <folder> <build> [--allow-changes]
@@ -60,7 +60,30 @@ def build(folder):
                      if item_class.get(i) in DISENCHANT_CLASSES
                      and int(r["OverallQualityID"] or 0) in DISENCHANT_QUALITIES
                      and int(r["Flags_0"] or 0) & NO_DISENCHANT_FLAG}
-    return {"LOCKBOXES": lockboxes, "KEYS": keys, "SCROLLS": scrolls, "NO_DISENCHANT": no_disenchant}
+    return {"LOCKBOXES": lockboxes, "KEYS": keys, "SCROLLS": scrolls, "NO_DISENCHANT": no_disenchant,
+            "DISENCHANT_LEVELS": disenchant_levels(folder)}
+
+
+def disenchant_levels(folder):
+    """Class -> quality -> (lowest, highest) item level the game disenchants, from its loot table.
+
+    Refuses a table the addon can't express: a skill requirement, a subclass row or a gap between ranges.
+    """
+    ranges = {}
+    for r in rows(folder, "ItemDisenchantLoot"):
+        if r["Class"] not in DISENCHANT_CLASSES or int(r["Quality"]) not in DISENCHANT_QUALITIES:
+            continue
+        if r["SkillRequired"] != "0" or r["Subclass"] != "-1":
+            sys.exit("ItemDisenchantLoot %s needs a skill or a subclass: Actions.lua checks neither" % r["ID"])
+        ranges.setdefault((int(r["Class"]), int(r["Quality"])), []).append((int(r["MinLevel"]), int(r["MaxLevel"])))
+    levels = {}
+    for (class_id, quality), spans in ranges.items():
+        spans.sort()
+        for (_, high), (low, _) in zip(spans, spans[1:]):
+            if low > high + 1:
+                sys.exit("ItemDisenchantLoot class %d quality %d has a gap after level %d" % (class_id, quality, high))
+        levels.setdefault(class_id, {})[quality] = (spans[0][0], max(h for _, h in spans))
+    return levels
 
 
 def existing():
@@ -114,6 +137,14 @@ def main(argv):
             lines.append("\t[%d] = %s," % (item_id, render(tables[name][item_id])))
         lines.append("}")
         lines.append("")
+    lines.append("-- Item class -> quality -> lowest and highest item level the game disenchants (ItemDisenchantLoot).")
+    lines.append("ns.DISENCHANT_LEVELS = {")
+    for class_id in sorted(tables["DISENCHANT_LEVELS"]):
+        qualities = tables["DISENCHANT_LEVELS"][class_id]
+        lines.append("\t[%d] = { %s }," % (class_id, ", ".join(
+            "[%d] = { %d, %d }" % (q, low, high) for q, (low, high) in sorted(qualities.items()))))
+    lines.append("}")
+    lines.append("")
     with open(OUT, "w", encoding="utf-8") as f:
         f.write("\n".join(lines))
     print("wrote %s: %s" % (OUT, ", ".join("%s %d" % (n, len(t)) for n, t in tables.items())))

@@ -9,9 +9,6 @@ local PICK_LOCK = 1804
 local COMPREHEND_SCROLL = 1296017
 local LOCKPICKING_SKILL = 633
 local COMPREHENSION_SKILL = 3012
-local DISENCHANT_QUALITY = { [Enum.ItemQuality.Uncommon] = true, [Enum.ItemQuality.Rare] = true,
-	[Enum.ItemQuality.Epic] = true }
-local DISENCHANT_CLASS = { [Enum.ItemClass.Weapon] = true, [Enum.ItemClass.Armor] = true }
 
 -- Each action's mark color: the game's epic purple for Disenchant, the class colors for class spells.
 ns.ACTIONS = {
@@ -22,6 +19,9 @@ ns.ACTIONS = {
 for key, action in pairs(ns.ACTIONS) do
 	action.key = key
 end
+
+-- An item Disenchant is for but the game refuses: marked in the game's disabled grey, never cast.
+ns.GREYED = { key = "greyed", greyed = true, color = DISABLED_FONT_COLOR }
 
 -- The player's own spells; IsPlayerSpell is a deprecated shim, nil unless the client loads its fallbacks
 -- (SpellBookDocumentation.lua, IsSpellKnown).
@@ -54,8 +54,8 @@ local function KeyAction(itemID)
 	return keyActions[itemID]
 end
 
--- The action for the item in this slot, or nil and the reason. Equipment set items and items being moved
--- are left alone.
+-- The action for the item in this slot, or nil and the reason; ns.GREYED and the reason for an item shown but
+-- refused. Equipment set items and items being moved are left alone.
 function ns.ActionFor(bag, slot)
 	local info = C_Container.GetContainerItemInfo(bag, slot)
 	if not info or info.isLocked then
@@ -87,9 +87,19 @@ function ns.ActionFor(bag, slot)
 		end
 		return nil, ("scroll needs Comprehension %d"):format(scrollNeed)
 	end
-	if Known(DISENCHANT) and DISENCHANT_QUALITY[info.quality] and not ns.NO_DISENCHANT[itemID] then
-		local classID = select(6, C_Item.GetItemInfoInstant(itemID))
-		if DISENCHANT_CLASS[classID] then
+	if Known(DISENCHANT) and not ns.NO_DISENCHANT[itemID] then
+		local levels = ns.DISENCHANT_LEVELS[select(6, C_Item.GetItemInfoInstant(itemID))]
+		local range = levels and levels[info.quality]
+		if range then
+			if C_Container.GetContainerItemQuestInfo(bag, slot).isQuestItem then
+				return ns.GREYED, "quest item"
+			end
+			-- The game's own table holds no skill rank for Disenchant on this client, only item levels
+			-- (docs/data.md). An uncached item's level is unknown: the game decides.
+			local level = select(4, C_Item.GetItemInfo(itemID))
+			if level and (level < range[1] or level > range[2]) then
+				return ns.GREYED, ("item level %d, Disenchant takes %d to %d"):format(level, range[1], range[2])
+			end
 			return ns.ACTIONS.disenchant
 		end
 	end

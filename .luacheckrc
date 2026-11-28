@@ -10,7 +10,7 @@ read_globals = {
 	"ContainerFrameUtil_EnumerateContainerFrames", "ContainerFrameUtil_GetItemButtonAndContainer",
 	"CreateFrame", "debugprofilestop", "Enum", "EventRegistry", "EventUtil", "GameTooltip", "GetBindingKey",
 	"GetBuildInfo", "hooksecurefunc", "InCombatLockdown", "IsAnyBagOpen",
-	"ITEM_QUALITY_COLORS", "LibStub", "RAID_CLASS_COLORS", "RegisterStateDriver", "RunNextFrame", "SetOverrideBindingClick",
+	"DISABLED_FONT_COLOR", "ITEM_QUALITY_COLORS", "LibStub", "RAID_CLASS_COLORS", "RegisterStateDriver", "RunNextFrame", "SetOverrideBindingClick",
 	"SETTINGS_KEYBINDINGS_LABEL", "SmartNavigation", "tostringall", "UIParent", "wipe",
 }
 files["tests"] = { std = "+busted" }

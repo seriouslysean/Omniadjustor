@@ -89,7 +89,7 @@ button:SetScript("PreClick", function(self)
 	end
 	toolkit:Trace(ns.module, "press", "bag", bag, "slot", slot, "action", action and action.key,
 		"value", action and action.value, "reason", reason)
-	if not action then
+	if not action or action.greyed then
 		return
 	end
 	self:SetAttribute("type", action.type)

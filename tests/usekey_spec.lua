@@ -46,3 +46,39 @@ describe("use key", function()
 		assert.equals(ns.ACTIONS.disenchant.value, attributes.spell)
 	end)
 end)
+
+-- The real ActionFor on one green weapon in bag 0 slot 1, on a character that knows Disenchant.
+local function disenchantPress(itemLevel, isQuestItem)
+	local ns = load()
+	rawset(_G, "C_Container", {
+		GetContainerItemInfo = function() return { itemID = 1, quality = 2 } end,
+		GetContainerItemEquipmentSetInfo = function() return false end,
+		GetContainerItemQuestInfo = function() return { isQuestItem = isQuestItem, isActive = false } end,
+	})
+	rawset(_G, "C_Item", {
+		GetItemInfoInstant = function() return 1, nil, nil, nil, nil, 2 end,
+		GetItemInfo = function() return nil, nil, nil, itemLevel end,
+	})
+	rawset(_G, "C_SpellBook", { IsSpellKnown = function(spellID) return spellID == ns.ACTIONS.disenchant.value end })
+	local attributes = {}
+	ns.button.SetAttribute = function(_, key, value) attributes[key] = value end
+	ns.MarksOn = function() return true end
+	ns.TargetSlot = function() return 0, 1 end
+	rawset(_G, "InCombatLockdown", function() return false end)
+	ns.button:GetScript("PreClick")(ns.button)
+	return attributes.spell
+end
+
+-- Items Disenchant can't take are shown grey and never cast.
+describe("Disenchant", function()
+	for _, case in ipairs({
+		{ "casts on a weapon in the game's item levels", 20, false, 13262 },
+		{ "refuses a weapon below the lowest item level", 4, false, nil },
+		{ "refuses a quest item", 20, true, nil },
+	}) do
+		it(case[1], function()
+			assert.equals(case[4], disenchantPress(case[2], case[3]))
+		end)
+	end
+end)
+

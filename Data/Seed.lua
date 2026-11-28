@@ -1681,3 +1681,9 @@ ns.NO_DISENCHANT = {
 	[287648] = true,
 	[289303] = true,
 }
+
+-- Item class -> quality -> lowest and highest item level the game disenchants (ItemDisenchantLoot).
+ns.DISENCHANT_LEVELS = {
+	[2] = { [2] = { 5, 99 }, [3] = { 5, 99 }, [4] = { 40, 99 } },
+	[4] = { [2] = { 5, 99 }, [3] = { 5, 99 }, [4] = { 40, 99 } },
+}
