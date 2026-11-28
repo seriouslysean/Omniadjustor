@@ -13,6 +13,7 @@ Read in Blizzard's UI source for Forever 1.60.1 (`Gethe/wow-ui-source`, `forever
 - Container frames copy `ContainerFrameMixin` when made (`CreateFromMixins`), so a hook on the mixin misses them; hook each frame's `UpdateItems`.
 - `AutoCastOverlayTemplate` (`Blizzard_UIPanelTemplates/Mainline/AutoCastTemplates.xml`) is a standalone frame: `Corners` always, `Shine` rotating when `ShowAutoCastEnabled(true)`.
 - `C_Container.GetContainerItemEquipmentSetInfo(bag, slot)` returns whether the slot's item is in an equipment set.
+- Lockbox peek, Forever hotfix of 2026-11-22: with auto-loot off, a picked box could be opened, closed with its loot still inside, and traded or mailed, and its contents could reroll. Blizzard made opening a box loot everything into the bags "as a temporary measure", and is working on a fix that "restores the ability to peek and partially loot lockboxes" ([Wowhead](https://www.wowhead.com/forever/news/blizzard-announces-lockbox-change-is-temporary-and-peeking-inside-lockboxes-will-383963), [exploit](https://www.wowhead.com/forever/news/players-can-no-longer-peek-inside-lockboxes-due-to-reroll-exploit-383956)). The module's rule holds under both behaviors: a picked box (`hasLoot`) is never picked again, and opening it stays the player's own right-click. Peek or not changes only what happens after that click.
 
 ## Untested in game
 
