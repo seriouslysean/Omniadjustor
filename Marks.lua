@@ -1,3 +1,5 @@
+-- GPL-3.0 with additional terms under section 7: README.md, "License".
+
 -- Marks on bag items: the pet bar's autocast look (AutoCastOverlayTemplate), corners on every item the act
 -- key can use, circling lights on the selected one, tinted per action. Shown only while the marks key has
 -- them on and the bags are open.

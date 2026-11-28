@@ -1,3 +1,5 @@
+-- GPL-3.0 with additional terms under section 7: README.md, "License".
+
 -- What the act key does to one bag item, decided from IDs: the item's class and quality, the seed tables
 -- and the player's known spells and skill ranks. Nothing reads item names or tooltip text.
 local _, ns = ...
