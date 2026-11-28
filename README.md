@@ -1,23 +1,13 @@
 # Auto-Omniadjustor
 
-Disenchant, pick locks and read scrolls straight from your bags, with a controller or a keyboard.
+A WoW Forever addon for disenchanting, picking locks and reading scrolls from your bags with one key.
 
-- Open your bags and press the marks key: every item you can act on lights up with the pet bar's autocast corners. Purple for Disenchant, the rogue color for Pick Lock and keys, the mage color for Comprehend Scroll.
-- The item you have selected, or are pointing at, gets the circling lights. With the marks on, press the use key to act on it; with them off, the use key does nothing.
-- Items in your equipment sets are never touched.
+Part of [Jig Boltgrip's Toolkit](https://github.com/seriouslysean/JigBoltgripToolkit), the main repository: the shared library, the standards and the list of addons. What it does and how to use it: [docs/using.md](docs/using.md).
 
-For WoW Forever. Auto-Omniadjustor is part of Jig Boltgrip's Toolkit.
+## Install
 
-## Setup
-
-On a controller, nothing to set up: with your bags open, press the left stick to show marks and the right stick to use the marked item.
-
-On a keyboard, bind both keys under Settings → AddOns → Jig Boltgrip's Toolkit → AutoOmniadjustor, or under Keybindings → Jig Boltgrip's Toolkit.
-
-## Commands
-
-`/autoomniadjustor` (or `/boltgrip autoomniadjustor`) opens the options. `/autoomniadjustor help` lists every command.
+No release yet. A copy of this repository in the game's `Interface/AddOns` folder, named `AutoOmniadjustor`, runs as a working build: it logs and shows Lua errors.
 
 ## License
 
-GPL-3.0. See `LICENSE`.
+GPL-3.0; the full text is in `LICENSE`. As section 7 of that license allows, three terms are added: a modified version must be marked as changed and must not be presented as the original (7c); the authors' names may not be used to publicize a modified version (7d); and no trademark right is granted to the name Jig Boltgrip's Toolkit or to the name of any of its addons (7e).

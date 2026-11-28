@@ -42,6 +42,7 @@ A module of Jig Boltgrip's Toolkit. Every module follows the toolkit's shared [s
 
 | File | What it holds |
 |---|---|
+| `docs/using.md` | What a player does with it: the marks key, the use key, setup, commands |
 | `docs/client-notes.md` | What the client does, as read in Blizzard's source or seen in game |
 | `docs/data.md` | The seed tables and the queries behind them |
 
