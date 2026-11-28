@@ -36,11 +36,11 @@ table.insert(ns.commands, { action = "status", description = L["Show your keys a
 -- error lines from the game beside them. Stripped from releases.
 local handlers = {
 	UI_ERROR_MESSAGE = function(id, message)
-		toolkit:Log(ns.module, ("error %s: %s"):format(tostring(id), tostring(message)))
+		toolkit:Trace(ns.module, "game error", "id", id, "message", message)
 	end,
 	UNIT_SPELLCAST_SUCCEEDED = function(unit, _, spellID)
 		if unit == "player" then
-			toolkit:Log(ns.module, "cast " .. tostring(spellID))
+			toolkit:Trace(ns.module, "spell cast", "spell_id", spellID)
 		end
 	end,
 }

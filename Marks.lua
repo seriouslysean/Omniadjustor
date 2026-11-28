@@ -109,7 +109,7 @@ end
 function ns.ToggleMarks()
 	marksOn = not marksOn and ns.BagsOpen()
 	wipe(actions)
-	ns.toolkit:Trace(ns.module, "marks %s", marksOn and "on" or ns.BagsOpen() and "off" or "off: bags closed")
+	ns.toolkit:Trace(ns.module, "marks toggled", "on", marksOn, "bags_open", ns.BagsOpen())
 	ns.RefreshMarks()
 end
 
@@ -166,7 +166,7 @@ function ns.InitMarks()
 		RunNextFrame(function()
 			if marksOn and not ns.BagsOpen() then
 				marksOn = false
-				ns.toolkit:Trace(ns.module, "marks off: bags closed")
+				ns.toolkit:Trace(ns.module, "marks off", "reason", "bags_closed")
 				ns.RefreshMarks()
 			end
 		end)

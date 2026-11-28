@@ -65,10 +65,8 @@ button:SetScript("PreClick", function(self)
 	else
 		reason = "no bag item selected or hovered"
 	end
-	if toolkit:IsLogging(ns.module) then
-		toolkit:Trace(ns.module, "press: bag %s slot %s: %s", tostring(bag), tostring(slot),
-			action and (action.key .. " " .. tostring(action.value)) or reason)
-	end
+	toolkit:Trace(ns.module, "press", "bag", bag, "slot", slot, "action", action and action.key,
+		"value", action and action.value, "reason", reason)
 	if not action then
 		return
 	end
@@ -107,7 +105,7 @@ local function ApplyBindings()
 	end
 	ClearOverrideBindings(owner)
 	if not (toolkit.IsGamepadUI() and ns.BagsOpen()) then
-		toolkit:Trace(ns.module, "stick keys off: %s", toolkit.IsGamepadUI() and "bags closed" or "not controller style")
+		toolkit:Trace(ns.module, "stick keys off", "reason", toolkit.IsGamepadUI() and "bags_closed" or "not_controller_style")
 		return
 	end
 	local act, marks = not GetBindingKey(ns.BINDING), not GetBindingKey(ns.MARKS_BINDING)
@@ -120,8 +118,8 @@ local function ApplyBindings()
 		SetOverrideBindingClick(owner, true, ns.DEFAULT_ACT_KEY, ns.BUTTON_NAME)
 		toolkit:SayOnce(ns.module, ns.db, "actStickTold", ns.voice.actStick)
 	end
-	toolkit:Trace(ns.module, "stick keys on: use %s, marks %s (off where the player bound a key)", tostring(act),
-		tostring(marks))
+	-- A stick is false where the player bound a key of their own.
+	toolkit:Trace(ns.module, "stick keys on", "use_stick", act, "marks_stick", marks)
 end
 ns.ApplyBindings = ApplyBindings
 

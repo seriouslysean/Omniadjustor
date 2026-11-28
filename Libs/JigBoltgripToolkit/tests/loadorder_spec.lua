@@ -24,6 +24,7 @@ local function NewClient()
 	dofile(LIBSTUB)
 	SlashCmdList = {}
 	NORMAL_FONT_COLOR = { WrapTextInColorCode = function(_, text) return "|cffffd100" .. text .. "|r" end }
+	GRAY_FONT_COLOR = { WrapTextInColorCode = function(_, text) return "|cff808080" .. text .. "|r" end }
 	ChatTypeInfo = { SYSTEM = { r = 1, g = 1, b = 0, id = 1 }, MONSTER_SAY = { r = 1, g = 1, b = 0.5, id = 12 } }
 	DEFAULT_CHAT_FRAME = { AddMessage = function(_, text, r, g, b) table.insert(chat, text); chat.color = { r, g, b } end }
 	RAID_CLASS_COLORS = { MAGE = { r = 0, g = 0, b = 1 } }
@@ -31,6 +32,7 @@ local function NewClient()
 	IsLoggedIn = function() return false end
 	CreateFrame = function() return { SetScript = function() end, RegisterEvent = function() end } end
 	EventUtil = { ContinueOnPlayerLogin = function(callback) callback() end, ContinueOnAddOnLoaded = function() end }
+	C_Timer = { After = function() end }
 	-- Blizzard's Settings page order (GameplaySettingsGroup.lua), enUS titles.
 	CUSTOM_GAMEPLAY_SETTINGS_ORDER = { ["Combat"] = 10, ["Keybindings"] = 14 }
 	SETTINGS_KEYBINDINGS_LABEL = "Keybindings"
@@ -134,6 +136,70 @@ describe("load order", function()
 			assert(Count(buttons, "canvas", "Jig Boltgrip's Toolkit") == 0, order.name .. ": no canvas page")
 		end)
 	end
+
+	-- Fails if a working-build line reads like a player's line: it must be grey and tagged.
+	it("a debug line is grey and tagged [Debug]", function()
+		NewClient()
+		Load(CURRENT)
+		LibStub("JigBoltgripToolkit-1.0"):Debug("probe")
+		local line = chat[#chat]
+		assert(line:find("|cff808080[Debug] probe|r", 1, true) ~= nil, "a debug line is grey and tagged [Debug]")
+	end)
+
+	-- Fails if a blocked action's scan misses a gamepad field an addon wrote, so the writer stays unnamed.
+	it("a blocked action names gamepad fields an addon tainted", function()
+		NewClient()
+		Load(CURRENT)
+		local manager = { RemoveSet = function() end, coreSet = {} }
+		GamepadSharedUtility = { InputBindingManager = manager }
+		issecurevariable = function(t, key) if t == manager and key == "RemoveSet" then return false, "Tackletron" end return true end
+		local fields = LibStub("JigBoltgripToolkit-1.0"):ScanTaint()
+		GamepadSharedUtility, issecurevariable = nil, nil
+		assert(#fields == 1 and fields[1] == "tainted field path=GamepadSharedUtility.InputBindingManager.RemoveSet addon=Tackletron",
+			"a blocked action names gamepad fields an addon tainted")
+	end)
+
+	-- Fails if a working build's reset leaves a once-only line silenced, or misses a module's own flag.
+	it("the once-only reset clears every module's once-ever flags", function()
+		NewClient()
+		Load(CURRENT)
+		local tk = LibStub("JigBoltgripToolkit-1.0")
+		local one, two = { addon = "One", title = "One" }, { addon = "Two", title = "Two" }
+		local dbOne, dbTwo = {}, { tipShown = true }
+		tk:SayOnce(one, dbOne, "told", "noise", "Report!")
+		tk:RememberOnce(two, dbTwo, "tipShown")
+		local cleared = tk:ResetOnce()
+		assert(cleared == 2 and dbOne.told == nil and dbTwo.tipShown == nil and tk:SayOnce(one, dbOne, "told", "noise", "Report!"),
+			"the once-only reset clears every module's once-ever flags")
+	end)
+
+	-- Fails if the kit's log line drifts from logfmt: key order, quoting, nil, booleans or the ms rounding.
+	it("the kit writes logfmt lines", function()
+		NewClient()
+		Load(CURRENT)
+		local tk = LibStub("JigBoltgripToolkit-1.0")
+		local line = tk.LogLine("list shown", "id", 171, "name", "Mana Well", "kept", true, "gone", nil, "ms", 1.44, "tiny_ms", 0.044,
+			"rate", 2.5, "big", 1795795181)
+		assert(line == 'list shown id=171 name="Mana Well" kept=true gone=- ms=1.4 tiny_ms=0.04 rate=2.5 big=1795795181',
+			"the kit writes logfmt lines: " .. line)
+		assert(not pcall(tk.LogLine, "bad", "NotSnake", 1), "a key that is not snake_case is refused")
+		assert(tk.IsLogEvent("trainer read") and not tk.IsLogEvent("trainer read again now") and not tk.IsLogEvent("x=%d"),
+			"an event is one to three lowercase words")
+	end)
+
+	-- Fails if a chat line names an item by plain text when its link is known, or breaks before the item is cached.
+	it("an item in a chat line is its link, else its name, else its ID", function()
+		NewClient()
+		Load(CURRENT)
+		local tk = LibStub("JigBoltgripToolkit-1.0")
+		local cached = { [1] = { "Shiny Bauble", "|cff1eff00|Hitem:6529|h[Shiny Bauble]|h|r" } }
+		C_Item = { GetItemInfo = function(id) local item = cached[id] if item then return item[1], item[2] end end,
+			RequestLoadItemDataByID = function() end, GetItemNameByID = function(id) return id == 2 and "Aquadynamic Fish Attractor" or nil end }
+		local link, name, unknown = tk.ItemText(1), tk.ItemText(2), tk.ItemText(3)
+		C_Item = nil
+		assert(link:find("|Hitem:6529|", 1, true) and name == "Aquadynamic Fish Attractor" and unknown == "item:3",
+			"an item in a chat line is its link, else its name, else its ID")
+	end)
 
 	-- Starting the same addon twice (a module file loaded again) adds nothing.
 	it("registering a module again returns the same module", function()
@@ -359,8 +425,8 @@ describe("load order", function()
 		local one, two = { addon = "One" }, { addon = "Two" }
 		toolkit:TimeMs(one, "build", 4); toolkit:TimeMs(one, "build", 2); toolkit:TimeMs(two, "scan", 1)
 		local lines = toolkit:TimingLines(one)
-		assert(#lines == 1 and lines[1]:find("runs     2", 1, true) ~= nil
-			and lines[1]:find("slowest    4.00", 1, true) ~= nil and #toolkit:TimingLines(two) == 1,
+		assert(#lines == 1 and lines[1]:find("runs=2", 1, true) ~= nil
+			and lines[1]:find("max_ms=4.0", 1, true) ~= nil and #toolkit:TimingLines(two) == 1,
 			"timings are kept per module")
 	end)
 
@@ -421,6 +487,29 @@ describe("load order", function()
 		toolkit:Trace(fresh, "offer sent")
 		assert(toolkit:IsLogging(fresh) and freshSaved.devLog[#freshSaved.devLog]:find("offer sent", 1, true) ~= nil,
 			"a working build always logs, even after an older build turned it off")
+	end)
+
+	-- Errors and blocks go once, to the module the stack names, not to every log, and not to whichever module's kit
+	-- copy the game blamed (the Deck, 2026-11-27: AutoOmniadjustor blamed for kit code).
+	local function Holds(t, text)
+		for _, line in ipairs(t.devLog) do if line:find(text, 1, true) then return true end end
+		return false
+	end
+	it("an error goes once, to the module whose own file is in its stack", function()
+		toolkit:OnLuaError("boom one", "Interface/AddOns/Other/Libs/JigBoltgripToolkit/JigBoltgripToolkit.lua:10: in x\n"
+			.. "Interface/AddOns/Fresh/Core.lua:42: in y")
+		assert(Holds(freshSaved, "lua error message=\"boom one\" owner=Fresh") and not Holds(otherSaved, "boom one") and not Holds(saved, "boom one"),
+			"an error goes once, to the module whose own file is in its stack")
+	end)
+	it("an error through kit code only goes to the module whose copy ran it, tagged as the kit's", function()
+		toolkit:OnLuaError("boom two", "Interface/AddOns/Other/Libs/JigBoltgripToolkit/JigBoltgripToolkit.lua:10: in x")
+		assert(Holds(otherSaved, "message=\"boom two\" owner=kit copy=Other") and not Holds(freshSaved, "boom two"),
+			"an error through kit code only goes to the module whose copy ran it, tagged as the kit's")
+	end)
+	it("a block with no addon file in its stack goes to the module the game blamed", function()
+		toolkit:LogBlamed("blocked event=ADDON_ACTION_FORBIDDEN addon=Fresh call=Thing()", "[C]: in function", "Fresh")
+		assert(Holds(freshSaved, "call=Thing() owner=Fresh source=game") and not Holds(otherSaved, "Thing()"),
+			"a block with no addon file in its stack goes to the module the game blamed")
 	end)
 
 	-- Fails if the library holds a packager token, even in a comment: the packager turns "--@debug@" into the
@@ -524,7 +613,7 @@ describe("load order", function()
 		frame.script(frame, "PLAYER_LOGIN", 5)
 		C_Timer = realTimer
 		flush()
-		assert(got == 5 and freshSaved.devLog[#freshSaved.devLog]:find("EVENT PLAYER_LOGIN", 1, true),
+		assert(got == 5 and freshSaved.devLog[#freshSaved.devLog]:find("event name=PLAYER_LOGIN count=1", 1, true),
 			"an event frame counts its events in its own dispatcher")
 	end)
 
