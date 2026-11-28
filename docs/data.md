@@ -15,4 +15,4 @@ Spells, all on Forever 1.60.1: Disenchant 13262, Pick Lock 1804 (skill line 633,
 
 ## Saved data
 
-`AutoOmniadjustorDB` holds the schema number, the two told flags (`marksStickTold`, `actStickTold`: the stick press lines were said once), and in a working build the log.
+`AutoOmniadjustorDB` holds the schema number, the two told flags (`marksStickTold`, `actStickTold`: the stick press lines were said once), `onceKeys` (the toolkit's list of those flags, so its Once-Only Lines reset can clear them), and in a working build the log.
