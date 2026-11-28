@@ -33,7 +33,7 @@ local function press(ns, marksOn)
 end
 
 describe("use key", function()
-	-- Owner, 2026-11-27: a stray right stick press with the bags open started Disenchant on an unmarked item.
+	-- A stray right stick press with the bags open started Disenchant on an unmarked item.
 	it("does nothing while the marks are off", function()
 		local attributes = press(load(), false)
 		assert.is_nil(attributes.type)

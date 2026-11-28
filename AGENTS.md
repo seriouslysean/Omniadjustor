@@ -18,6 +18,7 @@ A module of Jig Boltgrip's Toolkit. Every module follows the toolkit's shared [s
 - Identify items by ID and game data, never by names or tooltip text. Item tables come from `tools/seed.py`.
 - Items in an equipment set are never acted on. No other gate yet.
 - Controller defaults (left stick marks, right stick uses) apply only while the bags are open and only when the player has bound no key of their own.
+- Write docs and comments imperatively in one voice: no third person, no attributions or quotes of who decided (toolkit decision 0081).
 - Globals: only `AutoOmniadjustorDB`, the buttons `AutoOmniadjustorButton` and `AutoOmniadjustorMarksButton`, their `BINDING_NAME_*` strings, and the toolkit's header and slash commands (see `.luacheckrc`).
 
 ## Layout
