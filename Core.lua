@@ -9,6 +9,26 @@ ns.L = LibStub("AceLocale-3.0"):GetLocale(addonName)
 local L = ns.L
 local toolkit = ns.toolkit
 
+--@debug@
+-- Where the gamepad binding state first turns tainted: checked at each of this module's entry points, since a
+-- blocked action names only the code that read the state, never the code that wrote it (docs/client-notes.md).
+local taintSeen = {}
+function ns.CheckTaint(where)
+	local new, first, addon = 0, nil, nil
+	for _, line in ipairs(toolkit:ScanTaint()) do
+		if not taintSeen[line] then
+			taintSeen[line] = true
+			new = new + 1
+			if not first then first, addon = line:match("path=(%S+) addon=(%S+)") end
+		end
+	end
+	if new > 0 then
+		toolkit:Trace(ns.module, "taint seen", "where", where, "new_fields", new, "first", first, "addon", addon)
+	end
+end
+ns.CheckTaint("before_module_code")
+--@end-debug@
+
 -- The addon's color in the toolkit family is a RAID_CLASS_COLORS key the other modules don't use. The working
 -- build's version line names it "omni": the title's one capital alone ("o") reads as nothing.
 ns.module = toolkit:NewModule(addonName, "PALADIN")
@@ -102,12 +122,18 @@ owner:SetAttribute("_onstate-fight", [[
 RegisterStateDriver(owner, "fight", "[combat]combat;peace")
 
 local function ApplyBindings()
+	--@debug@
+	ns.CheckTaint("stick_keys_start")
+	--@end-debug@
 	if InCombatLockdown() then
 		return
 	end
 	ClearOverrideBindings(owner)
 	if not (toolkit.IsGamepadUI() and ns.BagsOpen()) then
 		toolkit:Trace(ns.module, "stick keys off", "reason", toolkit.IsGamepadUI() and "bags_closed" or "not_controller_style")
+		--@debug@
+		ns.CheckTaint("stick_keys_off")
+		--@end-debug@
 		return
 	end
 	local act, marks = not GetBindingKey(ns.BINDING), not GetBindingKey(ns.MARKS_BINDING)
@@ -122,6 +148,9 @@ local function ApplyBindings()
 	end
 	-- A stick is false where the player bound a key of their own.
 	toolkit:Trace(ns.module, "stick keys on", "use_stick", act, "marks_stick", marks)
+	--@debug@
+	ns.CheckTaint("stick_keys_on")
+	--@end-debug@
 end
 ns.ApplyBindings = ApplyBindings
 
@@ -134,6 +163,9 @@ local boundKeys
 local function BindingsChanged()
 	local keys = table.concat({ tostringall(GetBindingKey(ns.BINDING)) }, " ") .. "|"
 		.. table.concat({ tostringall(GetBindingKey(ns.MARKS_BINDING)) }, " ")
+	--@debug@
+	ns.CheckTaint("bindings_changed")
+	--@end-debug@
 	if keys ~= boundKeys then
 		boundKeys = keys
 		ApplyBindings()
@@ -155,6 +187,9 @@ events = toolkit:EventFrame(ns.module, {
 		EventRegistry:RegisterCallback("ContainerFrame.OpenBag", Later, events)
 		EventRegistry:RegisterCallback("ContainerFrame.CloseBag", Later, events)
 		ApplyBindings()
+		--@debug@
+		ns.CheckTaint("login_done")
+		--@end-debug@
 	end,
 	-- Leaving combat: Clear and the bindings may have been skipped, and the bags may have changed.
 	PLAYER_REGEN_ENABLED = function()
@@ -164,3 +199,6 @@ events = toolkit:EventFrame(ns.module, {
 	UPDATE_BINDINGS = BindingsChanged,
 	INPUT_DEVICE_INTERFACE_TRANSITION = ApplyBindings,
 })
+--@debug@
+ns.CheckTaint("core_loaded")
+--@end-debug@

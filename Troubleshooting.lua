@@ -40,6 +40,10 @@ local handlers = {
 	UI_ERROR_MESSAGE = function(id, message)
 		toolkit:Trace(ns.module, "game error", "id", id, "message", message)
 	end,
+	-- Checkpoints for ns.CheckTaint between this module's own entry points.
+	GAME_PAD_ACTIVE_CHANGED = function() ns.CheckTaint("gamepad_active_changed") end,
+	INPUT_DEVICE_INTERFACE_TRANSITION = function() ns.CheckTaint("interface_transition") end,
+	PLAYER_ENTERING_WORLD = function() ns.CheckTaint("entering_world") end,
 	UNIT_SPELLCAST_SUCCEEDED = function(unit, _, spellID)
 		if unit == "player" then
 			toolkit:Trace(ns.module, "spell cast", "spell_id", spellID)

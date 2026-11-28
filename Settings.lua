@@ -15,6 +15,9 @@ EventUtil.ContinueOnAddOnLoaded(addonName, function()
 	-- Listed at load, so the toolkit's Once-Only Lines reset clears them before a stick is ever borrowed.
 	ns.toolkit:RememberOnce(ns.module, ns.db, "marksStickTold")
 	ns.toolkit:RememberOnce(ns.module, ns.db, "actStickTold")
+	--@debug@
+	ns.CheckTaint("saved_data_loaded")
+	--@end-debug@
 end)
 
 -- Called at login, once the client has read Bindings.xml.
