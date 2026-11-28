@@ -5,7 +5,7 @@ local describe, it, assert = describe, it, assert
 setfenv(1, getfenv(0))
 local client = dofile("Libs/JigBoltgripToolkit/tests/stubs.lua")
 
-local ADDON = "AutoOmniadjustor"
+local ADDON = "Omniadjustor"
 
 local function load()
 	client.ClearFrames()

@@ -2,6 +2,6 @@
 	<!-- The client loads Bindings.xml from the addon folder by itself, so the TOC leaves it out.
 	     CLICK bindings press Core.lua's secure buttons; Blizzard's action buttons read such a binding for the key they
 	     show (ActionButton.lua, UpdateHotkeys). -->
-	<Binding name="CLICK AutoOmniadjustorButton:LeftButton" category="BINDING_HEADER_JIGBOLTGRIPTOOLKIT"/>
-	<Binding name="CLICK AutoOmniadjustorMarksButton:LeftButton" category="BINDING_HEADER_JIGBOLTGRIPTOOLKIT"/>
+	<Binding name="CLICK OmniadjustorButton:LeftButton" category="BINDING_HEADER_JIGBOLTGRIPTOOLKIT"/>
+	<Binding name="CLICK OmniadjustorMarksButton:LeftButton" category="BINDING_HEADER_JIGBOLTGRIPTOOLKIT"/>
 </Bindings>

@@ -1,4 +1,4 @@
-# Using Auto-Omniadjustor
+# Using Omniadjustor
 
 Disenchant, pick locks and read scrolls straight from your bags, with a controller or a keyboard.
 
@@ -10,8 +10,8 @@ Disenchant, pick locks and read scrolls straight from your bags, with a controll
 
 On a controller, nothing to set up: with your bags open, press the left stick to show marks and the right stick to use the marked item.
 
-On a keyboard, bind both keys under Settings → AddOns → Jig Boltgrip's Toolkit → AutoOmniadjustor, or under Keybindings → Jig Boltgrip's Toolkit.
+On a keyboard, bind both keys under Settings → AddOns → Jig Boltgrip's Toolkit → Omniadjustor, or under Keybindings → Jig Boltgrip's Toolkit.
 
 ## Commands
 
-`/autoomniadjustor` (or `/boltgrip autoomniadjustor`) opens the options. `/autoomniadjustor help` lists every command.
+`/omniadjustor` (or `/boltgrip omniadjustor`) opens the options. `/omniadjustor help` lists every command.

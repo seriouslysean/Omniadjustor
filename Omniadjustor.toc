@@ -1,11 +1,11 @@
 ## Interface: 16001
-## Title: Auto-Omniadjustor
+## Title: Omniadjustor
 ## Notes: Disenchant, pick locks and read scrolls from your bags with one key.
 ## Category: Jig Boltgrip's Toolkit
 ## Author: Jig Boltgrip
 ## Version: @project-version@
 ## X-License: GPL-3.0
-## SavedVariables: AutoOmniadjustorDB
+## SavedVariables: OmniadjustorDB
 ## IconTexture: Interface\Icons\Trade_Engineering
 
 Libs\LibStub\LibStub.lua

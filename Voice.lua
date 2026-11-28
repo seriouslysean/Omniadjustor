@@ -1,7 +1,7 @@
 local _, ns = ...
 local L = ns.L
 
--- Every chat line as a noise and a report; the library prints "Boltgrip's Auto-Omniadjustor <noise>. <report>".
+-- Every chat line as a noise and a report; the library prints "Boltgrip's Omniadjustor <noise>. <report>".
 -- The noise has no end mark; each beat of the report ends in "!".
 ns.voice = {
 	-- The first time each stick press is borrowed while the bags are open, said once.
