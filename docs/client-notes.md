@@ -17,6 +17,8 @@ Read in Blizzard's UI source for Forever 1.60.1 (`Gethe/wow-ui-source`, `forever
 
 ## Untested in game
 
+- Whether `C_Item.GetItemInfo` gives a `setID` for an item set piece, and `GET_ITEM_INFO_RECEIVED` turns a grey unloaded item to its action.
+- Whether the options page's two checkboxes are reachable with the d-pad and repaint the marks when changed.
 - Whether the marks overlays, our own frames anchored to Blizzard's item buttons at the button's strata and five levels above it, draw over the item and stay put as bag frames are raised.
 - Whether the combat state driver drops the stick keys at the first moment of a fight with the bags open, and `PLAYER_REGEN_ENABLED` brings them back.
 
