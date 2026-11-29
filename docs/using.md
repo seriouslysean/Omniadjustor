@@ -18,3 +18,7 @@ On a keyboard, bind both keys under Settings → AddOns → Jig Boltgrip's Toolk
 ## Commands
 
 `/omniadjustor` (or `/boltgrip omniadjustor`) opens the options. `/omniadjustor help` lists every command.
+
+## Reporting a problem
+
+Omniadjustor logs data while you play that can be sent with any bug reports to help fix any issues. The log is `_forever_/WTF/Account/<your account>/SavedVariables/Omniadjustor.lua` in your World of Warcraft folder, and is written when you log out. Attach it to an issue at [github.com/seriouslysean/Omniadjustor/issues](https://github.com/seriouslysean/Omniadjustor/issues).

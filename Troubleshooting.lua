@@ -52,6 +52,24 @@ local handlers = {
 	end,
 }
 
+-- What a player's log answers: what the use key chose and why, and whether the keys reached this module. No watched
+-- event is listed: each fires far more often than the keys, and the game's error text can hold a name.
+ns.module.testerKeep = { press = true, ["marks toggled"] = true, ["marks off"] = true, ["stick keys on"] = true }
+
+function ns.module.state()
+	local function Bound(binding)
+		return GetBindingKey(binding) or "none"
+	end
+	local pairsList = { "use_key", Bound(ns.BINDING), "marks_key", Bound(ns.MARKS_BINDING),
+		"controller_style", toolkit.IsGamepadUI() and true or false,
+		"allow_epics", ns.charDB.allowEpics, "allow_item_sets", ns.charDB.allowItemSets }
+	for _, key in ipairs({ "disenchant", "pickLock", "comprehend" }) do
+		table.insert(pairsList, "knows_" .. key:lower())
+		table.insert(pairsList, ns.KnownSpell(ns.ACTIONS[key].value) and true or false)
+	end
+	return unpack(pairsList)
+end
+
 -- Started by Core.lua at login, after the options.
 function ns.StartWorkingLog()
 	toolkit:StartLog(ns.module, ns.db, handlers)
