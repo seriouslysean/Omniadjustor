@@ -21,4 +21,7 @@ On a keyboard, bind both keys under Settings → AddOns → Jig Boltgrip's Toolk
 
 ## Reporting a problem
 
-Omniadjustor logs data while you play that can be sent with any bug reports to help fix any issues. The log is `_forever_/WTF/Account/<your account>/SavedVariables/Omniadjustor.lua` in your World of Warcraft folder, and is written when you log out. Attach it to an issue at [github.com/seriouslysean/Omniadjustor/issues](https://github.com/seriouslysean/Omniadjustor/issues).
+Omniadjustor logs data while you play that can be sent with any bug reports to help fix any issues. It is in `WTF\Account\<account>\SavedVariables\Omniadjustor.lua`, in the game's Forever folder, written when you log out or reload. It does not name your characters.
+
+- A friend testing a beta: send the file to whoever gave you the addon, on Discord or by text.
+- Everyone else: attach it to an [issue](https://github.com/seriouslysean/Omniadjustor/issues).
