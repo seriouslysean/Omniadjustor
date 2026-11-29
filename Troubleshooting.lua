@@ -36,7 +36,7 @@ table.insert(ns.commands, { action = "status", description = L["Show your keys a
 
 --@debug@
 -- The toolkit's working-build log: each press and marks change is traced, with blocked actions and
--- error lines from the game beside them. Stripped from releases.
+-- error lines from the game beside them. A tester build, which every release is, keeps only the lines in testerKeep.
 local handlers = {
 	UI_ERROR_MESSAGE = function(id, message)
 		toolkit:Trace(ns.module, "game error", "id", id, "message", message)
@@ -54,6 +54,7 @@ local handlers = {
 
 -- Started by Core.lua at login, after the options.
 function ns.StartWorkingLog()
-	toolkit:StartLog(ns.module, ns.db, handlers)
+	-- None of the handlers' lines is kept in a tester build, so none of them runs there.
+	toolkit:StartLog(ns.module, ns.db, not ns.tester and handlers or nil)
 end
 --@end-debug@

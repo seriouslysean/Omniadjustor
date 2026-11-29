@@ -47,6 +47,23 @@ describe("use key", function()
 	end)
 end)
 
+-- A release keeps its debug blocks: the taint scan walked the gamepad tables on every cursor move for players.
+describe("a tester build", function()
+	it("never scans for taint", function()
+		local ns = load()
+		local scans, scan = 0, ns.toolkit.ScanTaint
+		local addOns = C_AddOns
+		rawset(_G, "C_AddOns", setmetatable({ GetAddOnMetadata = function(addon, field)
+			return field == "X-Toolkit-Build" and "tester" or addOns.GetAddOnMetadata(addon, field)
+		end }, { __index = addOns }))
+		ns.toolkit.ScanTaint = function() scans = scans + 1 return {} end
+		load()
+		rawset(_G, "C_AddOns", addOns)
+		ns.toolkit.ScanTaint = scan
+		assert.equals(0, scans)
+	end)
+end)
+
 -- The real ActionFor on one weapon in bag 0 slot 1 (a green of item level 20 unless the case says otherwise), on a
 -- character that knows Disenchant.
 local function disenchantPress(case)

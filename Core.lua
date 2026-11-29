@@ -12,8 +12,11 @@ local toolkit = ns.toolkit
 --@debug@
 -- Where the gamepad binding state first turns tainted: checked at each of this module's entry points, since a
 -- blocked action names only the code that read the state, never the code that wrote it (docs/client-notes.md).
+-- A tester build ships this block too, and walking the gamepad tables on every cursor move is the working build's cost.
+ns.tester = toolkit.IsTester({ addon = addonName })
 local taintSeen = {}
 function ns.CheckTaint(where)
+	if ns.tester then return end
 	local new, first, addon = 0, nil, nil
 	for _, line in ipairs(toolkit:ScanTaint()) do
 		if not taintSeen[line] then
@@ -181,7 +184,7 @@ local events
 events = toolkit:EventFrame(ns.module, {
 	PLAYER_LOGIN = function()
 		ns.InitSettings()
-		-- The working build's log, defined only in a checkout (Troubleshooting.lua); nil in a release.
+		-- The log (Troubleshooting.lua); nil where the debug blocks are stripped.
 		if ns.StartWorkingLog then ns.StartWorkingLog() end
 		ns.InitMarks()
 		EventRegistry:RegisterCallback("ContainerFrame.OpenBag", Later, events)
