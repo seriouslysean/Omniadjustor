@@ -54,7 +54,6 @@ local handlers = {
 
 -- Started by Core.lua at login, after the options.
 function ns.StartWorkingLog()
-	-- None of the handlers' lines is kept in a tester build, so none of them runs there.
-	toolkit:StartLog(ns.module, ns.db, not ns.tester and handlers or nil)
+	toolkit:StartLog(ns.module, ns.db, handlers)
 end
 --@end-debug@
