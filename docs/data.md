@@ -5,7 +5,7 @@
 | Table | Source | Rule |
 |---|---|---|
 | `LOCKBOXES` | `ItemSparse.LockID` → `Lock` | A lock slot with `Type_n = 2` (lock type) and `_Index_n = 1` (Lockpicking); the value is `Skill_n` |
-| `KEYS` | `ItemXItemEffect` → `ItemEffect` (on use, `TriggerType = 0`) → `SpellEffect` | `Effect = 33` (open lock) with `EffectMiscValue_0 = 1` (Lockpicking); the value is the effect's base points, the highest lock it opens |
+| `KEYS` | `ItemXItemEffect` → `ItemEffect` (on use, `TriggerType = 0`) → `SpellEffect` | `Effect = 33` (open lock) with `EffectMiscValue_0 = 1` (Lockpicking); the value is the effect's base points, the highest lock it opens, with what its user needs from `ItemSparse`: `RequiredSkill` and `RequiredSkillRank`, `RequiredLevel`, `AllowableClass`. The generator refuses a key with any other requirement |
 | `SCROLLS` | `ItemSparse` | `RequiredSkill = 3012` (Comprehension); the value is `RequiredSkillRank` |
 | `NO_DISENCHANT` | `ItemSparse`, `Item` | Weapon or armor (`ClassID` 2, 4), quality 2 to 4, with `Flags_0 & 0x8000` |
 | `DISENCHANT_LEVELS` | `ItemDisenchantLoot` | Per weapon and armor class and quality 2 to 4, the lowest `MinLevel` and highest `MaxLevel`. The generator refuses a row with `SkillRequired` other than 0, a row for one subclass, or a gap between ranges: on build 1.60.1.71139 every row needs skill 0, so no skill is checked (greens and blues 5 to 99, epics 40 to 99). Unconfirmed in game: the levels are read as item levels, and guides for this client disagree on item level or required level |

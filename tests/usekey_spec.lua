@@ -78,6 +78,52 @@ local function disenchantPress(case)
 	return attributes.spell
 end
 
+-- The real ActionFor on a Golden Skeleton Key's lock (skill 125) for a character with no Pick Lock.
+local function keyPress(case)
+	local ns = load()
+	rawset(_G, "C_Container", {
+		GetContainerItemInfo = function() return { itemID = 4636 } end,
+		GetContainerItemEquipmentSetInfo = function() return false end,
+	})
+	rawset(_G, "C_Item", { GetItemCount = function(itemID) return case.keys[itemID] and 1 or 0 end })
+	rawset(_G, "C_SpellBook", { IsSpellKnown = function() return false end })
+	rawset(_G, "C_SkillInfo", { GetSkillLineInfoByID = function(skillLine)
+		return skillLine == 164 and { rank = case.blacksmithing, modifier = 0 } or nil
+	end })
+	rawset(_G, "UnitLevel", function() return case.level or 60 end)
+	rawset(_G, "UnitClassBase", function() return "", case.class or 4 end)
+	-- The client's bit library, which plain Lua 5.1 lacks.
+	rawset(_G, "bit", {
+		lshift = function(value, by) return value * 2 ^ by end,
+		band = function(mask, flag) return math.floor(mask / flag) % 2 == 1 and flag or 0 end,
+	})
+	local attributes = {}
+	ns.button.SetAttribute = function(_, key, value) attributes[key] = value end
+	ns.MarksOn = function() return true end
+	ns.TargetSlot = function() return 0, 1 end
+	rawset(_G, "InCombatLockdown", function() return false end)
+	ns.button:GetScript("PreClick")(ns.button)
+	return attributes.item
+end
+
+-- A key the player can't use was offered, and chosen over one they could.
+describe("keys", function()
+	local GOLDEN, TRUESILVER, SCROLL = 15870, 15871, 277492
+	for _, case in ipairs({
+		{ "uses a key at its skill rank", keys = { [GOLDEN] = true }, blacksmithing = 125, item = "item:15870" },
+		{ "refuses a key below its skill rank", keys = { [GOLDEN] = true }, blacksmithing = 124 },
+		{ "refuses a key below its level", keys = { [SCROLL] = true }, level = 24, class = 8 },
+		{ "uses a key at its level and class", keys = { [SCROLL] = true }, level = 25, class = 8, item = "item:277492" },
+		{ "refuses a key for another class", keys = { [SCROLL] = true }, class = 4 },
+		{ "skips an unusable key for a usable one that opens more", keys = { [SCROLL] = true, [TRUESILVER] = true },
+			blacksmithing = 175, class = 4, item = "item:15871" },
+	}) do
+		it(case[1], function()
+			assert.equals(case.item, keyPress(case))
+		end)
+	end
+end)
+
 -- Disenchanting can't be undone: a refused item is never cast on.
 describe("Disenchant", function()
 	for _, case in ipairs({

@@ -32,14 +32,14 @@ ns.LOCKBOXES = {
 	[241233] = 305,
 }
 
--- Item ID -> highest Lockpicking lock the key opens.
+-- Item ID -> highest Lockpicking lock the key opens, and the skill rank, level or classes (bits) its user needs.
 ns.KEYS = {
-	[7208] = 1,
-	[15869] = 25,
-	[15870] = 125,
-	[15871] = 200,
-	[15872] = 300,
-	[277492] = 125,
+	[7208] = { lock = 1 },
+	[15869] = { lock = 25, skill = 164, rank = 75 },
+	[15870] = { lock = 125, skill = 164, rank = 125 },
+	[15871] = { lock = 200, skill = 164, rank = 175 },
+	[15872] = { lock = 300, skill = 164, rank = 250 },
+	[277492] = { lock = 125, level = 25, classes = 128 },
 }
 
 -- Item ID -> Comprehension rank the scroll needs.

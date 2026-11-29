@@ -6,11 +6,11 @@ globals = { "OmniadjustorDB", "OmniadjustorCharDB", "SlashCmdList", "SLASH_BOLTG
 max_line_length = false
 ignore = { "21./self", "212" }
 read_globals = {
-	"C_AddOns", "C_Container", "C_Item", "C_SkillInfo", "C_SpellBook", "ClearOverrideBindings",
+	"C_AddOns", "C_Container", "C_Item", "C_SkillInfo", "C_SpellBook", "bit", "ClearOverrideBindings",
 	"ContainerFrameUtil_EnumerateContainerFrames", "ContainerFrameUtil_GetItemButtonAndContainer",
 	"CreateFrame", "debugprofilestop", "Enum", "EventRegistry", "EventUtil", "GameTooltip", "GetBindingKey",
 	"GetBuildInfo", "hooksecurefunc", "InCombatLockdown", "IsAnyBagOpen",
 	"DISABLED_FONT_COLOR", "ITEM_QUALITY_COLORS", "LibStub", "RAID_CLASS_COLORS", "RegisterStateDriver", "ROLL_DISENCHANT", "RunNextFrame", "SetOverrideBindingClick",
-	"SETTINGS_KEYBINDINGS_LABEL", "SmartNavigation", "tostringall", "UIParent", "wipe",
+	"SETTINGS_KEYBINDINGS_LABEL", "SmartNavigation", "tostringall", "UIParent", "UnitClassBase", "UnitLevel", "wipe",
 }
 files["tests"] = { std = "+busted" }

@@ -20,6 +20,10 @@ ON_USE_TRIGGER = "0"  # ItemEffect.TriggerType: on use (6 teaches the spell)
 COMPREHENSION_SKILL = "3012"
 DISENCHANT_CLASSES = ("2", "4")  # weapon, armor
 DISENCHANT_QUALITIES = range(2, 5)  # uncommon to epic
+# The value each key requirement Actions.lua does not check must have: no requirement.
+KEY_UNCHECKED = {"RequiredAbility": "0", "RequiredPVPRank": "0", "RequiredPVPMedal": "0", "RequiredHoliday": "0",
+                 "MinFactionID": "0", "AllowableRace_0": "-1", "AllowableRace_1": "-1", "ZoneBound_0": "0",
+                 "ZoneBound_1": "0"}
 NO_DISENCHANT_FLAG = 0x8000  # ItemSparse.Flags_0
 
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "Data", "Seed.lua")
@@ -51,7 +55,7 @@ def build(folder):
     for r in rows(folder, "ItemXItemEffect"):
         spell = effect_spell.get(r["ItemEffectID"])
         if spell in open_lock and r["ItemID"] in sparse:
-            keys[int(r["ItemID"])] = open_lock[spell]
+            keys[int(r["ItemID"])] = key_entry(sparse[r["ItemID"]], open_lock[spell])
 
     scrolls = {int(i): int(r["RequiredSkillRank"]) for i, r in sparse.items()
                if r["RequiredSkill"] == COMPREHENSION_SKILL}
@@ -62,6 +66,21 @@ def build(folder):
                      and int(r["Flags_0"] or 0) & NO_DISENCHANT_FLAG}
     return {"LOCKBOXES": lockboxes, "KEYS": keys, "SCROLLS": scrolls, "NO_DISENCHANT": no_disenchant,
             "DISENCHANT_LEVELS": disenchant_levels(folder)}
+
+
+def key_entry(item, lock):
+    """A key's lock and what its user needs. Refuses a requirement Actions.lua does not check."""
+    for field, free in KEY_UNCHECKED.items():
+        if item[field] != free:
+            sys.exit("Key %s has %s %s: Actions.lua does not check it" % (item["ID"], field, item[field]))
+    entry = [("lock", lock)]
+    if item["RequiredSkill"] != "0":
+        entry += [("skill", item["RequiredSkill"]), ("rank", item["RequiredSkillRank"])]
+    if item["RequiredLevel"] != "0":
+        entry.append(("level", item["RequiredLevel"]))
+    if item["AllowableClass"] != "-1":
+        entry.append(("classes", item["AllowableClass"]))
+    return "{ %s }" % ", ".join("%s = %s" % pair for pair in entry)
 
 
 def disenchant_levels(folder):
@@ -95,7 +114,7 @@ def existing():
         if m:
             current = tables.setdefault(m.group(1), {})
             continue
-        m = re.match(r"\s*\[(\d+)\] = (\S+),", line)
+        m = re.match(r"\s*\[(\d+)\] = (\S+|\{ \w+ = .* \}),$", line)
         if m and current is not None:
             current[int(m.group(1))] = m.group(2)
     return tables
@@ -126,7 +145,7 @@ def main(argv):
     ]
     notes = {
         "LOCKBOXES": "Item ID -> Lockpicking skill the lock needs.",
-        "KEYS": "Item ID -> highest Lockpicking lock the key opens.",
+        "KEYS": "Item ID -> highest Lockpicking lock the key opens, and the skill rank, level or classes (bits) its user needs.",
         "SCROLLS": "Item ID -> Comprehension rank the scroll needs.",
         "NO_DISENCHANT": "Uncommon to epic weapons and armor the game marks as not disenchantable.",
     }

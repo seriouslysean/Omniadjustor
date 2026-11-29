@@ -36,13 +36,21 @@ local function Rank(skillLine)
 	return info and (info.rank or 0) + (info.modifier or 0) or 0
 end
 
+local function CanUseKey(key)
+	if key.skill and Rank(key.skill) < key.rank or key.level and UnitLevel("player") < key.level then
+		return false
+	end
+	return not key.classes or bit.band(key.classes, bit.lshift(1, select(2, UnitClassBase("player")) - 1)) ~= 0
+end
+
 -- The best key in the bags for a lock: the one that opens the lowest level it still beats, so a better
--- key is kept for harder locks.
+-- key is kept for harder locks. The game refuses a key whose requirements the player does not meet.
 local function KeyFor(need)
 	local best, bestLevel
-	for itemID, level in pairs(ns.KEYS) do
-		if level >= need and (not bestLevel or level < bestLevel) and C_Item.GetItemCount(itemID) > 0 then
-			best, bestLevel = itemID, level
+	for itemID, key in pairs(ns.KEYS) do
+		if key.lock >= need and (not bestLevel or key.lock < bestLevel) and C_Item.GetItemCount(itemID) > 0
+			and CanUseKey(key) then
+			best, bestLevel = itemID, key.lock
 		end
 	end
 	return best
@@ -79,7 +87,7 @@ function ns.ActionFor(bag, slot)
 		if key then
 			return KeyAction(key)
 		end
-		return nil, ("lock needs %d, no Pick Lock or key for it"):format(lockNeed)
+		return nil, ("lock needs %d, no Pick Lock or usable key for it"):format(lockNeed)
 	end
 	local scrollNeed = ns.SCROLLS[itemID]
 	if scrollNeed then
