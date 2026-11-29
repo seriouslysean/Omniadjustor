@@ -18,6 +18,6 @@ Spells, all on Forever 1.60.1: Disenchant 13262, Pick Lock 1804 (skill line 633,
 
 ## Saved data
 
-`OmniadjustorCharDB`, per character, holds the schema number and the options (`allowEpics`, `allowItemSets`).
+`OmniadjustorCharDB`, per character, holds the schema number and the options (`allowEpics`, `allowItemSets`), and in a tester build `character`, the toolkit's number for the character.
 
-`OmniadjustorDB` holds the schema number, the two told flags (`marksStickTold`, `actStickTold`: the stick press lines were said once), `onceKeys` (the toolkit's list of those flags, so its Once-Only Lines reset can clear them), and in a working build the log.
+`OmniadjustorDB` holds the schema number, the two told flags (`marksStickTold`, `actStickTold`: the stick press lines were said once), `onceKeys` (the toolkit's list of those flags, so its Once-Only Lines reset can clear them), and in a working build the log. A tester build adds `characters`, how many numbers were given.
