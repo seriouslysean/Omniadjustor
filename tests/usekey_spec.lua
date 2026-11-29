@@ -124,6 +124,41 @@ describe("keys", function()
 	end
 end)
 
+-- The real ActionFor on a lockbox (skill 125) or scroll (rank 50) for a character that knows the case's spell.
+local function skillAction(case)
+	local ns = load()
+	rawset(_G, "C_Container", {
+		GetContainerItemInfo = function() return { itemID = case.item } end,
+		GetContainerItemEquipmentSetInfo = function() return false end,
+	})
+	rawset(_G, "C_Item", { GetItemCount = function(itemID) return itemID == case.key and 1 or 0 end })
+	rawset(_G, "C_SpellBook", { IsSpellKnown = function(spellID) return spellID == case.knows end })
+	rawset(_G, "C_SkillInfo", { GetSkillLineInfoByID = function(skillLine)
+		return skillLine == case.skill and { rank = case.rank, modifier = 0 }
+			or skillLine == 164 and { rank = 300, modifier = 0 } or nil
+	end })
+	local action = ns.ActionFor(0, 1)
+	return action and action.key
+end
+
+-- An item above the player's skill had no mark, and a greyed one must not hide a key that opens it.
+describe("skill too low", function()
+	local PICK_LOCK, COMPREHEND, BOX, SCROLL = 1804, 1296017, 4636, 213543
+	for _, case in ipairs({
+		{ "greys a lockbox", item = BOX, knows = PICK_LOCK, skill = 633, rank = 124, action = "greyed" },
+		{ "picks a lockbox at its skill", item = BOX, knows = PICK_LOCK, skill = 633, rank = 125, action = "pickLock" },
+		{ "uses a key before greying a lockbox", item = BOX, knows = PICK_LOCK, skill = 633, rank = 124, key = 15870, action = "key" },
+		{ "leaves a lockbox unmarked without Pick Lock", item = BOX },
+		{ "greys a scroll", item = SCROLL, knows = COMPREHEND, skill = 3012, rank = 49, action = "greyed" },
+		{ "comprehends a scroll at its rank", item = SCROLL, knows = COMPREHEND, skill = 3012, rank = 50, action = "comprehend" },
+		{ "leaves a scroll unmarked without Comprehend Scroll", item = SCROLL },
+	}) do
+		it(case[1], function()
+			assert.equals(case.action, skillAction(case))
+		end)
+	end
+end)
+
 -- Disenchanting can't be undone: a refused item is never cast on.
 describe("Disenchant", function()
 	for _, case in ipairs({

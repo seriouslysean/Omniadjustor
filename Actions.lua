@@ -20,8 +20,8 @@ for key, action in pairs(ns.ACTIONS) do
 	action.key = key
 end
 
--- An item Disenchant is for but the game or the player's options refuse: marked in the game's disabled grey, never
--- cast.
+-- An item one of the player's spells is for, but the game, the player's skill or their options refuse: marked in
+-- the game's disabled grey, never cast.
 ns.GREYED = { key = "greyed", greyed = true, color = DISABLED_FONT_COLOR }
 
 -- The player's own spells; IsPlayerSpell is a deprecated shim, nil unless the client loads its fallbacks
@@ -87,14 +87,14 @@ function ns.ActionFor(bag, slot)
 		if key then
 			return KeyAction(key)
 		end
-		return nil, ("lock needs %d, no Pick Lock or usable key for it"):format(lockNeed)
+		return Known(PICK_LOCK) and ns.GREYED or nil, ("lock needs %d, no Pick Lock or usable key for it"):format(lockNeed)
 	end
 	local scrollNeed = ns.SCROLLS[itemID]
 	if scrollNeed then
 		if Known(COMPREHEND_SCROLL) and Rank(COMPREHENSION_SKILL) >= scrollNeed then
 			return ns.ACTIONS.comprehend
 		end
-		return nil, ("scroll needs Comprehension %d"):format(scrollNeed)
+		return Known(COMPREHEND_SCROLL) and ns.GREYED or nil, ("scroll needs Comprehension %d"):format(scrollNeed)
 	end
 	if Known(DISENCHANT) and not ns.NO_DISENCHANT[itemID] then
 		local levels = ns.DISENCHANT_LEVELS[select(6, C_Item.GetItemInfoInstant(itemID))]
