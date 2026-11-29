@@ -19,7 +19,7 @@ On a keyboard, bind both keys under Settings → AddOns → Jig Boltgrip's Toolk
 
 `/omniadjustor` (or `/boltgrip omniadjustor`) opens the options. `/omniadjustor help` lists every command.
 
-## Bugs, Suggestions
+## Bugs, Suggestions?
 
 Found a weird bug, or just want to contribute? A log is saved while you play that contains information on the items that can help!
 
