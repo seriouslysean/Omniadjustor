@@ -125,7 +125,7 @@ end
 
 -- A key the player can't use was offered, and chosen over one they could.
 describe("keys", function()
-	local GOLDEN, TRUESILVER, SCROLL = 15870, 15871, 277492
+	local GOLDEN, TRUESILVER, ARCANITE, SCROLL = 15870, 15871, 15872, 277492
 	for _, case in ipairs({
 		{ "uses a key at its skill rank", keys = { [GOLDEN] = true }, blacksmithing = 125, item = "item:15870" },
 		{ "refuses a key below its skill rank", keys = { [GOLDEN] = true }, blacksmithing = 124 },
@@ -134,6 +134,8 @@ describe("keys", function()
 		{ "refuses a key for another class", keys = { [SCROLL] = true }, class = 4 },
 		{ "skips an unusable key for a usable one that opens more", keys = { [SCROLL] = true, [TRUESILVER] = true },
 			blacksmithing = 175, class = 4, item = "item:15871" },
+		{ "keeps the better of two usable keys", keys = { [TRUESILVER] = true, [ARCANITE] = true }, blacksmithing = 250,
+			item = "item:15871" },
 	}) do
 		it(case[1], function()
 			assert.equals(case.item, keyPress(case))
@@ -181,6 +183,7 @@ describe("Disenchant", function()
 	for _, case in ipairs({
 		{ "casts on a weapon in the game's item levels", spell = 13262 },
 		{ "refuses a weapon below the lowest item level", level = 4 },
+		{ "refuses a weapon above the highest item level", level = 100 },
 		{ "refuses a quest item", quest = true },
 		{ "refuses an item whose data has not loaded", unloaded = true },
 		{ "refuses an equipment set item with both options on", equipmentSet = true, allowEpics = true, allowItemSets = true },
