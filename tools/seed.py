@@ -84,7 +84,7 @@ def key_entry(item, lock):
 
 
 def disenchant_levels(folder):
-    """Class -> quality -> (lowest, highest) item level the game disenchants, from its loot table.
+    """Class -> its Lua row, quality -> { lowest, highest } item level the game disenchants, from its loot table.
 
     Refuses a table the addon can't express: a skill requirement, a subclass row or a gap between ranges.
     """
@@ -102,7 +102,8 @@ def disenchant_levels(folder):
             if low > high + 1:
                 sys.exit("ItemDisenchantLoot class %d quality %d has a gap after level %d" % (class_id, quality, high))
         levels.setdefault(class_id, {})[quality] = (spans[0][0], max(h for _, h in spans))
-    return levels
+    return {class_id: "{ %s }" % ", ".join("[%d] = { %d, %d }" % (q, low, high) for q, (low, high) in sorted(qs.items()))
+            for class_id, qs in levels.items()}
 
 
 def existing():
@@ -114,7 +115,7 @@ def existing():
         if m:
             current = tables.setdefault(m.group(1), {})
             continue
-        m = re.match(r"\s*\[(\d+)\] = (\S+|\{ \w+ = .* \}),$", line)
+        m = re.match(r"\s*\[(\d+)\] = (\S+|\{ .* \}),$", line)
         if m and current is not None:
             current[int(m.group(1))] = m.group(2)
     return tables
@@ -148,22 +149,15 @@ def main(argv):
         "KEYS": "Item ID -> highest Lockpicking lock the key opens, and the skill rank, level or classes (bits) its user needs.",
         "SCROLLS": "Item ID -> Comprehension rank the scroll needs.",
         "NO_DISENCHANT": "Uncommon to epic weapons and armor the game marks as not disenchantable.",
+        "DISENCHANT_LEVELS": "Item class -> quality -> lowest and highest item level the game disenchants (ItemDisenchantLoot).",
     }
-    for name in ("LOCKBOXES", "KEYS", "SCROLLS", "NO_DISENCHANT"):
+    for name in ("LOCKBOXES", "KEYS", "SCROLLS", "NO_DISENCHANT", "DISENCHANT_LEVELS"):
         lines.append("-- " + notes[name])
         lines.append("ns.%s = {" % name)
         for item_id in sorted(tables[name]):
             lines.append("\t[%d] = %s," % (item_id, render(tables[name][item_id])))
         lines.append("}")
         lines.append("")
-    lines.append("-- Item class -> quality -> lowest and highest item level the game disenchants (ItemDisenchantLoot).")
-    lines.append("ns.DISENCHANT_LEVELS = {")
-    for class_id in sorted(tables["DISENCHANT_LEVELS"]):
-        qualities = tables["DISENCHANT_LEVELS"][class_id]
-        lines.append("\t[%d] = { %s }," % (class_id, ", ".join(
-            "[%d] = { %d, %d }" % (q, low, high) for q, (low, high) in sorted(qualities.items()))))
-    lines.append("}")
-    lines.append("")
     with open(OUT, "w", encoding="utf-8") as f:
         f.write("\n".join(lines))
     print("wrote %s: %s" % (OUT, ", ".join("%s %d" % (n, len(t)) for n, t in tables.items())))
