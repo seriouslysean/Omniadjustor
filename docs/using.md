@@ -7,7 +7,7 @@ Disenchant, pick locks and read scrolls straight from your bags, with a controll
 - Items in your equipment sets are never touched.
 - Grey corners mark a weapon or armor piece the use key won't disenchant: a quest item, one outside the item levels the game disenchants, or an epic or item set piece your options don't allow. An item that has not loaded yet shows grey until it does. The use key does nothing on it.
 - Grey corners also mark a lockbox or scroll your skill is too low for, once you know Pick Lock or Comprehend Scroll. A lockbox you hold a usable key for shows the key's color instead.
-- Allow Epics and Allow Item Sets, off until you check them, let the use key disenchant epics and pieces of item sets. Each character has its own. An epic in an item set needs both. Legendaries are never disenchanted.
+- Disenchant Epics and Disenchant Item Sets, off until you check them, let the use key disenchant epics and pieces of item sets. Each character has its own. An epic in an item set needs both. Legendaries are never disenchanted.
 
 ## Setup
 

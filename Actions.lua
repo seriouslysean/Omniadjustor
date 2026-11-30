@@ -115,10 +115,10 @@ function ns.ActionFor(bag, slot)
 				return ns.GREYED, ("item level %d, Disenchant takes %d to %d"):format(level, range[1], range[2])
 			end
 			if info.quality == Enum.ItemQuality.Epic and not ns.charDB.allowEpics then
-				return ns.GREYED, "epic, Allow Epics is off"
+				return ns.GREYED, "epic, Disenchant Epics is off"
 			end
 			if setID and not ns.charDB.allowItemSets then
-				return ns.GREYED, ("in item set %d, Allow Item Sets is off"):format(setID)
+				return ns.GREYED, ("in item set %d, Disenchant Item Sets is off"):format(setID)
 			end
 			return ns.ACTIONS.disenchant
 		end

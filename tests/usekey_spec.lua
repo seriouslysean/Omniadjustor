@@ -200,12 +200,12 @@ describe("Disenchant", function()
 		{ "refuses an item whose data has not loaded", unloaded = true },
 		{ "refuses an equipment set item with both options on", equipmentSet = true, allowEpics = true, allowItemSets = true },
 		{ "refuses a legendary with both options on", quality = 5, level = 60, allowEpics = true, allowItemSets = true },
-		{ "refuses an epic while Allow Epics is off", quality = 4, level = 60 },
-		{ "casts on an epic while Allow Epics is on", quality = 4, level = 60, allowEpics = true, spell = 13262 },
-		{ "refuses an item set piece while Allow Item Sets is off", set = 162 },
-		{ "casts on an item set piece while Allow Item Sets is on", set = 162, allowItemSets = true, spell = 13262 },
-		{ "refuses an epic item set piece with only Allow Epics on", quality = 4, level = 60, set = 162, allowEpics = true },
-		{ "refuses an epic item set piece with only Allow Item Sets on", quality = 4, level = 60, set = 162, allowItemSets = true },
+		{ "refuses an epic while Disenchant Epics is off", quality = 4, level = 60 },
+		{ "casts on an epic while Disenchant Epics is on", quality = 4, level = 60, allowEpics = true, spell = 13262 },
+		{ "refuses an item set piece while Disenchant Item Sets is off", set = 162 },
+		{ "casts on an item set piece while Disenchant Item Sets is on", set = 162, allowItemSets = true, spell = 13262 },
+		{ "refuses an epic item set piece with only Disenchant Epics on", quality = 4, level = 60, set = 162, allowEpics = true },
+		{ "refuses an epic item set piece with only Disenchant Item Sets on", quality = 4, level = 60, set = 162, allowItemSets = true },
 	}) do
 		it(case[1], function()
 			assert.equals(case.spell, disenchantPress(case))

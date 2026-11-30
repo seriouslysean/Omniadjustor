@@ -31,13 +31,13 @@ function ns.InitSettings()
 	local module = toolkit:RegisterModule(addonName)
 	toolkit:BuildOptions(module, ns.charDB, {
 		{ heading = ROLL_DISENCHANT, place = "features", rows = {
-			{ kind = "checkbox", key = "allowEpics", label = L["Allow Epics"], default = CHARACTER_DEFAULTS.allowEpics,
+			{ kind = "checkbox", key = "allowEpics", label = L["Disenchant Epics"], default = CHARACTER_DEFAULTS.allowEpics,
 				tooltip = L["Lets your use key disenchant epic items."],
-				note = L["An epic in an item set also needs Allow Item Sets."], onChange = ns.RefreshItems },
-			{ kind = "checkbox", key = "allowItemSets", label = L["Allow Item Sets"],
+				note = L["An epic in an item set also needs Disenchant Item Sets."], onChange = ns.RefreshItems },
+			{ kind = "checkbox", key = "allowItemSets", label = L["Disenchant Item Sets"],
 				default = CHARACTER_DEFAULTS.allowItemSets,
 				tooltip = L["Lets your use key disenchant pieces of item sets."],
-				note = L["An epic in an item set also needs Allow Epics."], onChange = ns.RefreshItems },
+				note = L["An epic in an item set also needs Disenchant Epics."], onChange = ns.RefreshItems },
 		} },
 		{ heading = SETTINGS_KEYBINDINGS_LABEL, place = "blizzard", rows = {
 			-- A key binding row shows no tooltip or note; the binding's name says what the key does.
