@@ -64,6 +64,18 @@ describe("a tester build", function()
 	end)
 end)
 
+-- The first scan runs before the module exists: a field another addon had already tainted stopped the file there.
+describe("a working build", function()
+	it("loads when a field is tainted before it", function()
+		local toolkit = load().toolkit
+		local scan = toolkit.ScanTaint
+		toolkit.ScanTaint = function() return { "path=SmartNavigation.x addon=Other" } end
+		local loaded, problem = pcall(load)
+		toolkit.ScanTaint = scan
+		assert.is_true(loaded, problem)
+	end)
+end)
+
 -- The real ActionFor on one weapon in bag 0 slot 1 (a green of item level 20 unless the case says otherwise), on a
 -- character that knows Disenchant.
 local function disenchantPress(case)

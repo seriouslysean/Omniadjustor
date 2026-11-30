@@ -25,7 +25,8 @@ function ns.CheckTaint(where)
 			if not first then first, addon = line:match("path=(%S+) addon=(%S+)") end
 		end
 	end
-	if new > 0 then
+	-- Before the module exists there is no log to write to: fields tainted by then only count as seen.
+	if new > 0 and ns.module then
 		toolkit:Trace(ns.module, "taint seen", "where", where, "new_fields", new, "first", first, "addon", addon)
 	end
 end
@@ -75,7 +76,7 @@ end
 
 -- Insecure code may set a secure button's attributes out of combat, so PreClick picks the action and
 -- PostClick clears it: a later press never reuses an old target. In combat nothing is set.
-button:SetScript("PreClick", function(self)
+button:SetScript("PreClick", function(self, _, down)
 	if InCombatLockdown() then
 		return
 	end
@@ -90,7 +91,8 @@ button:SetScript("PreClick", function(self)
 	else
 		reason = "no bag item selected or hovered"
 	end
-	toolkit:Trace(ns.module, "press", "bag", bag, "slot", slot, "action", action and action.key,
+	-- One press runs this twice, down and up, and only one of them acts (SecureActionButton_OnClick).
+	toolkit:Trace(ns.module, "press", "down", down, "bag", bag, "slot", slot, "action", action and action.key,
 		"value", action and action.value, "reason", reason)
 	if not action or action.greyed then
 		return
