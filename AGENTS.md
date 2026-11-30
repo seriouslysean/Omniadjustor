@@ -36,7 +36,7 @@ A module of Jig Boltgrip's Toolkit. Every module follows the toolkit's shared [s
 | `Settings.lua` | Saved data, options page (the two Disenchant options, the two key binding rows), commands |
 | `Troubleshooting.lua` | `/omniadjustor status` |
 | `Locales/enUS.lua` | Every player-facing string, English, through AceLocale-3.0 |
-| `Libs/JigBoltgripToolkit` | Shared toolkit page, commands, help and copy window |
+| `Libs/JigBoltgripToolkit` | The toolkit: `JigBoltgripToolkit.lua` is the core every module shares, `Work.lua` loads into this module and sets `ns.toolkit` |
 
 ## Docs
 

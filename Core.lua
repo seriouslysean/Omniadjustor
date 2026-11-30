@@ -3,8 +3,7 @@
 -- Two keys for the bags: one shows every item a profession or class spell can act on, the other acts
 -- on the selected item. Acting is a secure button pressed by the player's key, set up before each press.
 local addonName, ns = ...
--- The libraries, looked up once: LibStub names each by its major version.
-ns.toolkit = LibStub("JigBoltgripToolkit-1.0")
+-- The toolkit is already on ns: its Work.lua loads first. The locale is looked up once.
 ns.L = LibStub("AceLocale-3.0"):GetLocale(addonName)
 local L = ns.L
 local toolkit = ns.toolkit
