@@ -10,7 +10,7 @@ local toolkit = ns.toolkit
 
 --@debug@
 -- Where the gamepad binding state first turns tainted: checked at each of this module's entry points, since a
--- blocked action names only the code that read the state, never the code that wrote it (docs/client-notes.md).
+-- blocked action names only the code that read the state, never the code that wrote it (the kit's game.md).
 -- A tester build ships this block too, and walking the gamepad tables on every cursor move is the working build's cost.
 ns.tester = toolkit.IsTester({ addon = addonName })
 local taintSeen = {}
@@ -155,11 +155,6 @@ local function ApplyBindings()
 	--@debug@
 	ns.CheckTaint("stick_keys_on")
 	--@end-debug@
-end
-ns.ApplyBindings = ApplyBindings
-
-function ns.ActKey()
-	return GetBindingKey(ns.BINDING) or (toolkit.IsGamepadUI() and ns.DEFAULT_ACT_KEY) or nil
 end
 
 -- Our own overrides fire UPDATE_BINDINGS too: reapply only when the player's keys changed.

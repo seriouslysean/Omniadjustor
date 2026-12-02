@@ -114,7 +114,7 @@ end
 function ns.ToggleMarks()
 	marksOn = not marksOn and ns.BagsOpen()
 	wipe(actions)
-	ns.toolkit:Trace(ns.module, "marks toggled", "on", marksOn, "bags_open", ns.BagsOpen())
+	ns.toolkit:Trace(ns.module, "marks toggled", "on", marksOn, "bags_open", (ns.BagsOpen()))
 	ns.RefreshMarks()
 end
 
