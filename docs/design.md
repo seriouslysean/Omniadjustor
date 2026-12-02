@@ -1,0 +1,66 @@
+# Design
+
+Rules and choices, each with its test or source. What the game does in general: the kit's [game.md](https://github.com/seriouslysean/JigBoltgripToolkit/blob/main/docs/game.md). Read in Blizzard's UI source for Forever 1.60.1 (`Gethe/wow-ui-source`, `forever` d9c22e3) unless a line says it was seen in game.
+
+## Departs from Blizzard
+
+None. Waiting for item data uses `GET_ITEM_INFO_RECEIVED`, as Blizzard's own item buttons, merchant and trade frames do (`ItemButtonTemplate.lua`, `MerchantFrame.lua`, `TradeFrame.lua`). `Item:ContinueOnItemLoad` also calls back on a failed load, and reading again would ask again in a loop.
+
+## Keys
+
+- One key acts, its action set by the item: Disenchant, Pick Lock, a lockbox key or Comprehend Scroll. A second key turns the marks on and off. Specs: `tests/usekey_spec.lua`.
+- The use key acts only while the marks are on, so a stray press never casts on an unmarked item. Spec: "does nothing while the marks are off".
+- Every cast is a player key press on a secure button (`SecureActionButtonTemplate`): PreClick sets `type`, the spell or item, and `target-bag`/`target-slot`, out of combat only, and PostClick clears them. A spell that waits for an item target then takes the slot (`SecureTemplates.lua`, `OnActionButtonClick`); `type = item` uses a key on a box the same way.
+- The button registers `AnyDown` and `AnyUp` so it follows the player's Cast on Key Down setting; only one of the two acts (`SecureActionButton_OnClick`), and the log's `press` line says which with `down`.
+- With no key of their own, controller players get the stick presses while the bags are open: left marks, right uses. The gamepad bags' footer binds A, B, X, Y, the shoulders and Back (`ContainerFrameCombinedBagsMixin:SetupGamepad`); SmartNavigation binds the d-pad, A, B and the right stick; `FrameControlsManager` binds both triggers. The stick presses are free.
+- The stick keys are priority override bindings owned by our own `SecureHandlerStateTemplate` frame. Addon code cannot clear them in combat; the frame's `[combat]` state snippet runs `self:ClearBindings()` (`RestrictedFrames.lua`), and `PLAYER_REGEN_ENABLED` sets them again.
+- Keys are applied again on `INPUT_DEVICE_INTERFACE_TRANSITION`: Blizzard's `InputUtil.lua` switches interface style without a reload, so a reload cannot be relied on.
+- The target is the gamepad cursor's item (`SmartNavigation:GetCurrentButton()`), else the item under the mouse, announced on `EventRegistry` as "ContainerFrameItemButton.EnterButton" and "ExitButton" (`ContainerFrameItemButtonMixin`). `GameTooltip:SetBagItem` is not used: an item button sets its tooltip again on every update. A bag bar button has a bag ID but no slot, so only a button the bags hold for that bag and slot counts.
+
+## Marks
+
+- Marks are the pet bar's autocast look (`AutoCastOverlayTemplate`): corners on every item the use key can act on, circling lights on the selected one, tinted per action. The overlays are our own frames, anchored to Blizzard's item buttons, never their children, so gamepad navigation never finds them.
+- Colors: the epic color for Disenchant, the rogue class color for Pick Lock and keys, the mage class color for Comprehend Scroll, the disabled grey for an item the game, the skill or the options refuse.
+- An item's action is cached per button until the bags, spells, skills, equipment sets or item locks change, read once per burst of events (`Coalesce`). A cursor move repaints only the old and new selection.
+- Container frames copy `ContainerFrameMixin` when made (`CreateFromMixins`), so a hook on the mixin misses them: each frame's `UpdateItems` is hooked once, when bags first open.
+- `ContainerFrame.CloseBag` fires from each container frame's `OnHide`, also when another window hides the bags. Closing the last bag turns the marks off a frame later.
+- A level-up alone does not repaint the marks; the use key reads the item fresh on each press.
+
+## Items
+
+- Items are matched by ID and game data, never names or tooltip text. Lockboxes, keys, scrolls, item levels and not-disenchantable items come from `Data/Seed.lua` ("Seed tables" below); quality, class and item set from the game.
+- Items in an equipment set are never acted on (`C_Container.GetContainerItemEquipmentSetInfo`). Spec: "refuses an equipment set item with both options on".
+- Disenchant takes uncommon to epic weapons and armor in the game's item level range. Epics and item set pieces only while the character's Disenchant Epics or Disenchant Item Sets option is on; an epic set piece needs both. Never a legendary. Quest items and items whose data has not loaded are grey: disenchanting cannot be undone. Specs: the "Disenchant" rows.
+- A lockbox is picked when the character knows Pick Lock at the lock's skill; otherwise the key that opens the lowest lock it still beats, so a better key is kept for harder locks. A key's own skill, level and class requirements are checked. A box with loot (`hasLoot`) was picked already and is left for the player's own right-click. Specs: "keys", "skill too low".
+- A lockbox or scroll above the character's skill is grey only when the character knows Pick Lock or Comprehend Scroll; without the spell it is unmarked.
+- Lockbox peek (Forever hotfix of 2026-11-22): opening a picked box loots it all for now. The rule above holds either way, since opening stays the player's own click.
+
+## Seed tables
+
+`tools/seed.py` builds `Data/Seed.lua` from wago.tools CSV exports of Blizzard's data tables for one build, named in the file's first line. It refuses to drop or change an entry unless given `--allow-changes`.
+
+| Table | Source | Rule |
+|---|---|---|
+| `LOCKBOXES` | `ItemSparse.LockID` → `Lock` | A lock slot with `Type_n = 2` (lock type) and `_Index_n = 1` (Lockpicking); the value is `Skill_n` |
+| `KEYS` | `ItemXItemEffect` → `ItemEffect` (on use, `TriggerType = 0`) → `SpellEffect` | `Effect = 33` (open lock) with `EffectMiscValue_0 = 1`; the value is the highest lock it opens, with what its user needs from `ItemSparse`: `RequiredSkill` and `RequiredSkillRank`, `RequiredLevel`, `AllowableClass`. Any other requirement is refused |
+| `SCROLLS` | `ItemSparse` | `RequiredSkill = 3012` (Comprehension); the value is `RequiredSkillRank` |
+| `NO_DISENCHANT` | `ItemSparse`, `Item` | Weapon or armor (`ClassID` 2, 4), quality 2 to 4, with `Flags_0 & 0x8000` |
+| `DISENCHANT_LEVELS` | `ItemDisenchantLoot` | Per class and quality 2 to 4, the lowest `MinLevel` and highest `MaxLevel`. A skill, a subclass row or a gap is refused: on 1.60.1.71139 every row needs skill 0 (greens and blues 5 to 99, epics 40 to 99) |
+
+- The `ItemSparse` export is incomplete: on 1.60.1.71139, 11,159 of 19,080 weapon and armor rows in `Item` have no `ItemSparse` row, the Wailing Caverns "of the Fang" set (10410 to 10413, 6473) among them. A missing `NO_DISENCHANT` item shows as disenchantable and the game refuses the cast.
+- Unobtainable rows (test and deprecated items) cost nothing: no player holds them.
+- Spells on Forever 1.60.1: Disenchant 13262, Pick Lock 1804 (skill line 633), Comprehend Scroll 1296017 (skill line 3012).
+
+## Not seen in game
+
+- Whether `C_Item.GetItemInfo` gives a `setID` for an item set piece, and `GET_ITEM_INFO_RECEIVED` turns a grey unloaded item to its action.
+- Whether `ItemDisenchantLoot`'s levels are item levels; guides for this client disagree between item level and required level.
+- Whether the options page's two checkboxes and two key rows take the d-pad, and the checkboxes repaint the marks.
+- Whether the overlays draw over the item and stay put as bag frames are raised.
+- Whether the state driver drops the stick keys at the first moment of a fight with the bags open, and `PLAYER_REGEN_ENABLED` brings them back.
+- Whether our priority overrides on the stick presses win while the gamepad bags hold focus, and a stick press still arrives while SmartNavigation has turned the gamepad cursor off.
+- Whether `hasLoot` is false on a locked box and true once picked.
+- Whether `IsAnyBagOpen()` is already false inside `ContainerFrame.CloseBag`.
+- Whether Disenchant, Pick Lock and Comprehend Scroll leave `SpellCanTargetItem()` true after the cast, and `CURRENT_SPELL_CAST_CHANGED`, which opens or closes bags on item targeting, leaves the cast alone.
+- Whether `UnitClassBase("player")` is readable while unit identity is restricted (documented `SecretWhenUnitIdentityRestricted`); it is read only for a character holding a class-bound key.
+- A blocked `SetPreferredGamepadInteractTarget` was blamed on this module on the Deck (2026-11-27 and 2026-11-28), also with the module off. The writer is not found; the comparison with the module off and on is the next Deck test.
