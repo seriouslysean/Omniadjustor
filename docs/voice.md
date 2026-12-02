@@ -6,8 +6,8 @@ Voiced lines show the Omniadjustor at work. Each opens "Boltgrip's Omniadjustor"
 
 Every line lives in `Voice.lua`, keyed in `Locales/enUS.lua`.
 
-- "Boltgrip's Omniadjustor clicks into place. Servo-balancers tuned! Marking usable items while the bags are open!": the first time the left stick press is taken while the bags are open.
-- "Boltgrip's Omniadjustor whirs into place. Servo-balancers calibrated! Using the selected item while the bags are open!": the first time the right stick press is taken.
+- "Boltgrip's Omniadjustor clicks and whirs. Servo-balancers tuned! Marking usable items while the bags are open!": the first time the left stick press is taken while the bags are open.
+- "Boltgrip's Omniadjustor clicks and whirs. Servo-balancers calibrated! Using the selected item while the bags are open!": the first time the right stick press is taken.
 
 ## Rules
 
