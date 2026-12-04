@@ -47,38 +47,6 @@ describe("use key", function()
 	end)
 end)
 
--- A release keeps its debug blocks: the taint scan walked the gamepad tables on every cursor move for players.
-describe("a tester build", function()
-	it("never scans for taint", function()
-		load()
-		-- Each load makes its own toolkit; the scan is the core's, which all of them share.
-		local core = LibStub("JigBoltgripToolkit-2.0")
-		local scans, scan = 0, core.ScanTaint
-		local addOns = C_AddOns
-		rawset(_G, "C_AddOns", setmetatable({ GetAddOnMetadata = function(addon, field)
-			return field == "X-Toolkit-Build" and "tester" or addOns.GetAddOnMetadata(addon, field)
-		end }, { __index = addOns }))
-		core.ScanTaint = function() scans = scans + 1 return {} end
-		load()
-		rawset(_G, "C_AddOns", addOns)
-		core.ScanTaint = scan
-		assert.equals(0, scans)
-	end)
-end)
-
--- The first scan runs before the module exists: a field another addon had already tainted stopped the file there.
-describe("a working build", function()
-	it("loads when a field is tainted before it", function()
-		load()
-		local core = LibStub("JigBoltgripToolkit-2.0")
-		local scan = core.ScanTaint
-		core.ScanTaint = function() return { "path=SmartNavigation.x addon=Other" } end
-		local loaded, problem = pcall(load)
-		core.ScanTaint = scan
-		assert.is_true(loaded, problem)
-	end)
-end)
-
 -- The real ActionFor on one weapon in bag 0 slot 1 (a green of item level 20 unless the case says otherwise), on a
 -- character that knows Disenchant.
 local function disenchantPress(case)

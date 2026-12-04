@@ -25,7 +25,7 @@
 
 - `/omniadjustor help` lists them, and a tagged build has none.
 - `/boltgrip log` shows each addon's run, `log all` the last lines, and `log clear` empties them.
-- A working build logs each press with its action and reason, marks changes, stick keys, the game's error lines and casts, and where gamepad state first turns tainted (`taint seen`).
+- A working build logs each press with its action and reason, marks changes, stick keys, the game's error lines and casts.
 
 ## Tools
 

@@ -92,9 +92,6 @@ end
 
 -- A cursor move changes only which item's lights circle: the old one and the new one.
 local function SelectionChanged()
-	--@debug@
-	ns.CheckTaint("cursor_moved")
-	--@end-debug@
 	if not marksOn then
 		return
 	end
