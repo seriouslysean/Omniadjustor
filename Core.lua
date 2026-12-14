@@ -110,7 +110,9 @@ local function ApplyBindings()
 		toolkit:Trace(ns.module, "stick keys off", "reason", toolkit.IsGamepadUI() and "bags_closed" or "not_controller_style")
 		return
 	end
-	local act, marks = not GetBindingKey(ns.BINDING), not GetBindingKey(ns.MARKS_BINDING)
+	-- A keyboard key bound at a computer is in the same saved set, and leaves the controller without one: only pad keys count.
+	local act = #toolkit.KeysHere(GetBindingKey(ns.BINDING)) == 0
+	local marks = #toolkit.KeysHere(GetBindingKey(ns.MARKS_BINDING)) == 0
 	-- Each borrowed stick press is told once, the first time it is taken (toolkit standards, "Game settings").
 	if marks then
 		SetOverrideBindingClick(owner, true, ns.DEFAULT_MARKS_KEY, ns.MARKS_BUTTON_NAME)
@@ -120,7 +122,7 @@ local function ApplyBindings()
 		SetOverrideBindingClick(owner, true, ns.DEFAULT_ACT_KEY, ns.BUTTON_NAME)
 		toolkit:SayOnce(ns.module, ns.db, "actStickTold", ns.voice.actStick)
 	end
-	-- A stick is false where the player bound a key of their own.
+	-- A stick is false where the player bound a pad key of their own.
 	toolkit:Trace(ns.module, "stick keys on", "use_stick", act, "marks_stick", marks)
 end
 

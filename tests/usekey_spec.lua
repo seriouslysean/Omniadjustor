@@ -183,3 +183,32 @@ describe("Disenchant", function()
 		end)
 	end
 end)
+
+-- A key bound at a keyboard is in the same saved set, and took the stick press from a controller player who had no other.
+describe("stick presses", function()
+	for _, case in ipairs({
+		{ "are both taken with no key bound", both = true },
+		{ "are both taken with only a keyboard key bound", bound = "SHIFT-E", both = true },
+		{ "leave the use stick alone with a pad key bound", bound = "PADPADDLE1" },
+	}) do
+		it(case[1], function()
+			local ns, taken, kept = load(), {}, {}
+			ns.db = {}
+			ns.BagsOpen = function() return true end
+			for name, value in pairs({
+				GetBindingKey = function(binding) return binding == ns.BINDING and case.bound or nil end,
+				IsBindingForGamePad = function(key) return key:find("PAD", 1, true) ~= nil end,
+				SetOverrideBindingClick = function(_, _, key) taken[key] = true end,
+				InputUtil = { IsGamepadUIEnabled = function() return true end },
+				InCombatLockdown = function() return false end,
+			}) do
+				kept[name] = rawget(_G, name) or false
+				rawset(_G, name, value)
+			end
+			client.Fire("PLAYER_REGEN_ENABLED")
+			for name, value in pairs(kept) do rawset(_G, name, value or nil) end
+			assert.is_true(taken[ns.DEFAULT_MARKS_KEY])
+			assert.equals(case.both, taken[ns.DEFAULT_ACT_KEY])
+		end)
+	end
+end)
