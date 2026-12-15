@@ -17,6 +17,8 @@ local overlays = setmetatable({}, { __mode = "k" })
 local actions = setmetatable({}, { __mode = "k" })
 local hooked = setmetatable({}, { __mode = "k" })
 local marksOn = false
+-- Marks turned on by holding Alt, so releasing it turns off only those.
+local heldOn = false
 -- The item button whose lights circle.
 local selected
 
@@ -91,7 +93,7 @@ function ns.RefreshMarks()
 end
 
 -- A cursor move changes only which item's lights circle: the old one and the new one.
-local function SelectionChanged()
+function ns.SelectionChanged()
 	if not marksOn then
 		return
 	end
@@ -110,6 +112,7 @@ end
 
 function ns.ToggleMarks()
 	marksOn = not marksOn and ns.BagsOpen()
+	heldOn = false
 	wipe(actions)
 	ns.toolkit:Trace(ns.module, "marks toggled", "on", marksOn, "bags_open", (ns.BagsOpen()))
 	ns.RefreshMarks()
@@ -117,6 +120,18 @@ end
 
 function ns.MarksOn()
 	return marksOn
+end
+
+-- Holding Alt shows the marks; releasing it hides them again unless the marks key had them on already.
+function ns.HoldMarks(held)
+	if held and not marksOn and ns.BagsOpen() then
+		marksOn, heldOn = true, true
+		wipe(actions)
+		ns.RefreshMarks()
+	elseif not held and heldOn then
+		marksOn, heldOn = false, false
+		ns.RefreshMarks()
+	end
 end
 
 -- A bag frame redrew its items (new contents, a sort): read them again.
@@ -156,16 +171,18 @@ function ns.InitMarks()
 	-- (ContainerFrameItemButtonMixin:OnEnter and OnLeave), once each, with the button.
 	EventRegistry:RegisterCallback("ContainerFrameItemButton.EnterButton", function(_, itemButton)
 		ns.hovered = itemButton
-		SelectionChanged()
+		ns.SelectionChanged()
+		ns.PlaceClicker(itemButton)
 	end, ns)
 	EventRegistry:RegisterCallback("ContainerFrameItemButton.ExitButton", function(_, itemButton)
-		if ns.hovered == itemButton then
+		-- The Alt clicker laid over this item takes the mouse from it; the mouse is still on the item.
+		if ns.hovered == itemButton and not ns.ClickerOver(itemButton) then
 			ns.hovered = nil
 		end
-		SelectionChanged()
+		ns.SelectionChanged()
 	end, ns)
 	if SmartNavigation and SmartNavigation.RegisterCallback then
-		SmartNavigation:RegisterCallback("SelectedButtonUpdated", SelectionChanged, ns)
+		SmartNavigation:RegisterCallback("SelectedButtonUpdated", ns.SelectionChanged, ns)
 	end
 	EventRegistry:RegisterCallback("ContainerFrame.OpenBag", HookFrames, ns)
 	-- A closed bag's overlays go at once; closing the last bag turns the marks off, so they never wait unseen
@@ -177,7 +194,7 @@ function ns.InitMarks()
 		ns.RefreshMarks()
 		RunNextFrame(function()
 			if marksOn and not ns.BagsOpen() then
-				marksOn = false
+				marksOn, heldOn = false, false
 				ns.toolkit:Trace(ns.module, "marks off", "reason", "bags_closed")
 				ns.RefreshMarks()
 			end

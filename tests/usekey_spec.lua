@@ -212,3 +212,72 @@ describe("stick presses", function()
 		end)
 	end
 end)
+
+-- Holding Alt over a marked bag item and clicking it acts on that item, on keyboard and mouse, out of combat.
+local function altCase(case)
+	local ns = load()
+	local attributes = {}
+	ns.clicker.SetAttribute = function(_, key, value) attributes[key] = value end
+	local shown = false
+	ns.clicker.Show = function() shown = true end
+	ns.clicker.Hide = function() shown = false end
+	ns.clicker.IsShown = function() return shown end
+	local marks
+	ns.HoldMarks = function(held) marks = held end
+	ns.MarksOn = function() return marks end
+	ns.BagsOpen = function() return case.bagsOpen ~= false end
+	ns.toolkit.IsGamepadUI = function() return case.gamepad or false end
+	ns.ActionFor = function() return case.action end
+	local combat = case.combat or false
+	rawset(_G, "InCombatLockdown", function() return combat end)
+	local alt = true
+	rawset(_G, "IsAltKeyDown", function() return alt end)
+	local item = { IsVisible = function() return true end, GetBagID = function() return 0 end, GetID = function() return 3 end,
+		GetFrameStrata = function() return "MEDIUM" end, GetFrameLevel = function() return 1 end }
+	ns.hovered = item
+	ns.AltChanged()
+	ns.PlaceClicker(item)
+	local result = { marks = marks, shown = shown }
+	if shown then
+		ns.clicker:GetScript("PreClick")(ns.clicker)
+		result.attributes = attributes
+	end
+	alt = false
+	ns.AltChanged()
+	result.marksAfter, result.shownAfter = marks, shown
+	return result, ns
+end
+
+describe("alt click", function()
+	it("holding Alt shows the marks and releasing it hides them", function()
+		local ns = load()
+		local result = altCase({ action = ns.ACTIONS.disenchant })
+		assert.is_true(result.marks)
+		assert.is_false(result.marksAfter)
+	end)
+	-- Fails if a click on the item under the mouse disenchants some other item, or nothing.
+	it("a click casts the marked item's action on that item", function()
+		local ns = load()
+		local result = altCase({ action = ns.ACTIONS.disenchant })
+		assert.equals("spell", result.attributes.type)
+		assert.equals(ns.ACTIONS.disenchant.value, result.attributes.spell)
+		assert.equals(0, result.attributes["target-bag"])
+		assert.equals(3, result.attributes["target-slot"])
+		assert.is_false(result.shownAfter)
+	end)
+	-- Each row fails if our button lies over an item it must leave to Blizzard's own click.
+	for _, case in ipairs({
+		{ "an unmarked item keeps Blizzard's click", { action = false } },
+		{ "a greyed item keeps Blizzard's click", { action = { greyed = true } } },
+		{ "nothing happens in combat", { combat = true } },
+		{ "nothing happens with the bags closed", { bagsOpen = false } },
+		{ "nothing happens on the controller", { gamepad = true } },
+	}) do
+		it(case[1], function()
+			local ns = load()
+			local opts = case[2]
+			if opts.action == nil then opts.action = ns.ACTIONS.disenchant end
+			assert.is_false(altCase(opts).shown)
+		end)
+	end
+end)
