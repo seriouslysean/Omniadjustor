@@ -39,7 +39,7 @@ function ns.InitSettings()
 		-- Blizzard's own words and default for the same choice on its HUD Modifier (Gamepad.lua): hold unless checked.
 		{ heading = L["Bag Takeover"], place = "features", rows = {
 			{ kind = "checkbox", key = "takeoverToggle", label = GAMEPAD_MODIFIER_TOGGLE, default = CHARACTER_DEFAULTS.takeoverToggle,
-				tooltip = L["Press Ctrl and Alt together to start and end the takeover, instead of holding Alt."] },
+				tooltip = L["Press %s and %s together to start and end the takeover, instead of holding %s."]:format(CTRL_KEY_TEXT, ALT_KEY_TEXT, ALT_KEY_TEXT) },
 		} },
 		{ heading = SETTINGS_KEYBINDINGS_LABEL, place = "blizzard", rows = {
 			-- A key binding row shows no tooltip or note; the binding's name says what the key does.
