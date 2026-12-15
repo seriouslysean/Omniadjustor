@@ -189,7 +189,6 @@ local function ModifiersChanged()
 		SetTakeover(IsAltKeyDown() and true or false)
 	end
 end
-ns.ModifiersChanged = ModifiersChanged
 
 -- Overrides belong to this frame, so clearing them never touches another addon's. A fight can start with
 -- the bags open, and then only restricted code can drop the stick keys: the state driver does it as combat
@@ -274,7 +273,8 @@ events = toolkit:EventFrame(ns.module, {
 			toolkit:Trace(ns.module, "takeover", "on", false, "reason", "combat")
 		end
 	end,
-	MODIFIER_STATE_CHANGED = function(_, key)
+	-- The kit passes the event's own arguments: key, then down.
+	MODIFIER_STATE_CHANGED = function(key)
 		if key == "LALT" or key == "RALT" or key == "LCTRL" or key == "RCTRL" then
 			ModifiersChanged()
 		end

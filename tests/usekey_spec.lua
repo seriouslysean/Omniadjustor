@@ -245,9 +245,16 @@ local function takeoverCase(case)
 		return ipairs({ frame })
 	end)
 	ns.hovered = hovered
+	-- Through the real event, as the client sends it: one key per event, with 1 down or 0 up.
 	local function keys(a, c)
-		alt, ctrl = a, c
-		ns.ModifiersChanged()
+		if a ~= alt then
+			alt = a
+			client.Fire("MODIFIER_STATE_CHANGED", "LALT", a and 1 or 0)
+		end
+		if c ~= ctrl then
+			ctrl = c
+			client.Fire("MODIFIER_STATE_CHANGED", "LCTRL", c and 1 or 0)
+		end
 	end
 	local result = {}
 	if case.toggle then
