@@ -164,7 +164,7 @@ function ns.ClickerOver(itemButton)
 end
 
 local function SetTakeover(on)
-	if on and (InCombatLockdown() or toolkit.IsGamepadUI() or not ns.BagsOpen()) then
+	if on and (InCombatLockdown() or toolkit.IsGamepadUI() or not ns.BagsOpen() or not ns.AnyAction()) then
 		return
 	end
 	if on == ns.TakeoverOn() then

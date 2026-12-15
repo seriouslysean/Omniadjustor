@@ -231,12 +231,19 @@ local function takeoverCase(case)
 	ns.RefreshMarks = function() end
 	rawset(_G, "IsAnyBagOpen", function() return case.bagsOpen ~= false end)
 	ns.toolkit.IsGamepadUI = function() return case.gamepad or false end
-	ns.ActionFor = function() return case.action end
+	-- Slot 3 is the hovered item; slot 1 is another item in the same bag, with case.other's action.
+	ns.ActionFor = function(_, slot) if slot == 3 then return case.action end return case.other end
 	rawset(_G, "InCombatLockdown", function() return case.combat or false end)
 	local alt, ctrl = false, false
 	rawset(_G, "IsAltKeyDown", function() return alt end)
 	rawset(_G, "IsControlKeyDown", function() return ctrl end)
 	local hovered = item(3)
+	rawset(_G, "ContainerFrameUtil_EnumerateContainerFrames", function()
+		local frame = { IsShown = function() return true end, EnumerateValidItems = function()
+			return ipairs({ item(1), hovered })
+		end }
+		return ipairs({ frame })
+	end)
 	ns.hovered = hovered
 	local function keys(a, c)
 		alt, ctrl = a, c
@@ -285,8 +292,10 @@ describe("takeover", function()
 	end)
 	-- Each row fails if our button lies over an item the takeover must leave disabled, or the takeover starts where it must not.
 	for _, case in ipairs({
-		{ "an item with no action takes no click", { action = false }, true },
-		{ "a grey item takes no click", { action = { greyed = true } }, true },
+		{ "an item with no action takes no click", { action = false, other = "disenchant" }, true },
+		{ "a grey item takes no click", { action = { greyed = true }, other = "disenchant" }, true },
+		{ "nothing starts when no item has an action", { action = false }, false },
+		{ "nothing starts when every action is grey", { action = { greyed = true }, other = { greyed = true } }, false },
 		{ "nothing starts in combat", { combat = true }, false },
 		{ "nothing starts with the bags closed", { bagsOpen = false }, false },
 		{ "nothing starts on the controller", { gamepad = true }, false },
@@ -295,6 +304,7 @@ describe("takeover", function()
 			local ns = load()
 			local opts = case[2]
 			if opts.action == nil then opts.action = ns.ACTIONS.disenchant end
+			if opts.other == "disenchant" then opts.other = ns.ACTIONS.disenchant end
 			local result = takeoverCase(opts)
 			assert.is_false(result.shown)
 			assert.equals(case[3], result.on)

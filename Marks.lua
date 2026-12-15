@@ -165,6 +165,21 @@ function ns.ToggleMarks()
 	ns.RefreshMarks()
 end
 
+-- Whether any item in the open bags has an action now, so Alt starts no takeover where every slot would be dimmed.
+function ns.AnyAction()
+	for _, frame in ContainerFrameUtil_EnumerateContainerFrames() do
+		if frame:IsShown() then
+			for _, itemButton in frame:EnumerateValidItems() do
+				local action = itemButton:IsVisible() and ns.ActionFor(itemButton:GetBagID(), itemButton:GetID())
+				if action and not action.greyed then
+					return true
+				end
+			end
+		end
+	end
+	return false
+end
+
 function ns.MarksOn()
 	return marksOn
 end
