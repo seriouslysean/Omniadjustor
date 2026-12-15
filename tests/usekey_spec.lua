@@ -213,71 +213,143 @@ describe("stick presses", function()
 	end
 end)
 
--- Holding Alt over a marked bag item and clicking it acts on that item, on keyboard and mouse, out of combat.
-local function altCase(case)
+-- The takeover: with the bags open, keyboard and mouse enter it by holding Alt (or, with Press to Toggle, by pressing
+-- Ctrl and Alt together), and a left click on a valid item acts on it.
+local function item(slot)
+	return { IsVisible = function() return true end, GetBagID = function() return 0 end, GetID = function() return slot end,
+		GetFrameStrata = function() return "MEDIUM" end, GetFrameLevel = function() return 1 end }
+end
+
+local function takeoverCase(case)
 	local ns = load()
-	local attributes = {}
+	ns.charDB = { takeoverToggle = case.toggle or false }
+	local attributes, shown = {}, false
 	ns.clicker.SetAttribute = function(_, key, value) attributes[key] = value end
-	local shown = false
 	ns.clicker.Show = function() shown = true end
 	ns.clicker.Hide = function() shown = false end
 	ns.clicker.IsShown = function() return shown end
-	local marks
-	ns.HoldMarks = function(held) marks = held end
-	ns.MarksOn = function() return marks end
-	ns.BagsOpen = function() return case.bagsOpen ~= false end
+	ns.RefreshMarks = function() end
+	rawset(_G, "IsAnyBagOpen", function() return case.bagsOpen ~= false end)
 	ns.toolkit.IsGamepadUI = function() return case.gamepad or false end
 	ns.ActionFor = function() return case.action end
-	local combat = case.combat or false
-	rawset(_G, "InCombatLockdown", function() return combat end)
-	local alt = true
+	rawset(_G, "InCombatLockdown", function() return case.combat or false end)
+	local alt, ctrl = false, false
 	rawset(_G, "IsAltKeyDown", function() return alt end)
-	local item = { IsVisible = function() return true end, GetBagID = function() return 0 end, GetID = function() return 3 end,
-		GetFrameStrata = function() return "MEDIUM" end, GetFrameLevel = function() return 1 end }
-	ns.hovered = item
-	ns.AltChanged()
-	ns.PlaceClicker(item)
-	local result = { marks = marks, shown = shown }
+	rawset(_G, "IsControlKeyDown", function() return ctrl end)
+	local hovered = item(3)
+	ns.hovered = hovered
+	local function keys(a, c)
+		alt, ctrl = a, c
+		ns.ModifiersChanged()
+	end
+	local result = {}
+	if case.toggle then
+		keys(false, true)
+		keys(true, true)
+		keys(false, false)
+	else
+		keys(true, false)
+	end
+	result.on, result.shown = ns.TakeoverOn(), shown
 	if shown then
 		ns.clicker:GetScript("PreClick")(ns.clicker)
 		result.attributes = attributes
 	end
-	alt = false
-	ns.AltChanged()
-	result.marksAfter, result.shownAfter = marks, shown
-	return result, ns
+	keys(false, false)
+	result.onAfterRelease = ns.TakeoverOn()
+	return result
 end
 
-describe("alt click", function()
-	it("holding Alt shows the marks and releasing it hides them", function()
+describe("takeover", function()
+	it("holding Alt starts it and releasing Alt ends it", function()
 		local ns = load()
-		local result = altCase({ action = ns.ACTIONS.disenchant })
-		assert.is_true(result.marks)
-		assert.is_false(result.marksAfter)
+		local result = takeoverCase({ action = ns.ACTIONS.disenchant })
+		assert.is_true(result.on)
+		assert.is_false(result.onAfterRelease)
 	end)
-	-- Fails if a click on the item under the mouse disenchants some other item, or nothing.
-	it("a click casts the marked item's action on that item", function()
+	-- Fails if Press to Toggle ends the takeover as the keys come up, or never starts it.
+	it("with Press to Toggle, Ctrl and Alt together start it and it stays", function()
 		local ns = load()
-		local result = altCase({ action = ns.ACTIONS.disenchant })
+		local result = takeoverCase({ action = ns.ACTIONS.disenchant, toggle = true })
+		assert.is_true(result.on)
+		assert.is_true(result.onAfterRelease)
+	end)
+	-- Fails if a click on the item under the mouse acts on some other item, or on nothing.
+	it("a click casts the valid item's action on that item", function()
+		local ns = load()
+		local result = takeoverCase({ action = ns.ACTIONS.disenchant })
 		assert.equals("spell", result.attributes.type)
 		assert.equals(ns.ACTIONS.disenchant.value, result.attributes.spell)
 		assert.equals(0, result.attributes["target-bag"])
 		assert.equals(3, result.attributes["target-slot"])
-		assert.is_false(result.shownAfter)
 	end)
-	-- Each row fails if our button lies over an item it must leave to Blizzard's own click.
+	-- Each row fails if our button lies over an item the takeover must leave disabled, or the takeover starts where it must not.
 	for _, case in ipairs({
-		{ "an unmarked item keeps Blizzard's click", { action = false } },
-		{ "a greyed item keeps Blizzard's click", { action = { greyed = true } } },
-		{ "nothing happens in combat", { combat = true } },
-		{ "nothing happens with the bags closed", { bagsOpen = false } },
-		{ "nothing happens on the controller", { gamepad = true } },
+		{ "an item with no action takes no click", { action = false }, true },
+		{ "a grey item takes no click", { action = { greyed = true } }, true },
+		{ "nothing starts in combat", { combat = true }, false },
+		{ "nothing starts with the bags closed", { bagsOpen = false }, false },
+		{ "nothing starts on the controller", { gamepad = true }, false },
 	}) do
 		it(case[1], function()
 			local ns = load()
 			local opts = case[2]
 			if opts.action == nil then opts.action = ns.ACTIONS.disenchant end
-			assert.is_false(altCase(opts).shown)
+			local result = takeoverCase(opts)
+			assert.is_false(result.shown)
+			assert.equals(case[3], result.on)
 		end)
 	end
+end)
+
+-- The real marks on one valid and one invalid item: only the invalid one is dimmed, and only during the takeover.
+describe("takeover look", function()
+	local function looks(takeover)
+		local covers = {}
+		local real = CreateFrame
+		rawset(_G, "CreateFrame", function(...)
+			local frame = real(...)
+			local visible = false
+			frame.SetAllPoints = function(_, target) frame.target = target end
+			frame.Show = function() visible = true end
+			frame.Hide = function() visible = false end
+			frame.IsShown = function() return visible end
+			frame.EnableMouse = function(_, on) frame.mouse = on end
+			covers[#covers + 1] = frame
+			return frame
+		end)
+		local ns = load()
+		local valid, invalid = item(1), item(2)
+		rawset(_G, "IsAnyBagOpen", function() return true end)
+		rawset(_G, "ContainerFrameUtil_EnumerateContainerFrames", function()
+			local frame = { IsShown = function() return true end, EnumerateValidItems = function()
+				return ipairs({ valid, invalid })
+			end }
+			return ipairs({ frame })
+		end)
+		ns.TargetSlot = function() end
+		-- The stand-in color answers what the marks read from a real one.
+		local action = { type = "spell", value = 1, color = { GetRGB = function() return 1, 1, 1 end } }
+		ns.ActionFor = function(_, slot) return slot == 1 and action or nil end
+		if takeover then ns.SetTakeover(true) else ns.ToggleMarks() end
+		-- The covers are made on first use, so the stand-in stays until the marks are drawn.
+		rawset(_G, "CreateFrame", real)
+		local dimmed = {}
+		for _, frame in ipairs(covers) do
+			-- rawget: a stand-in frame answers any unset name with a stub.
+			if rawget(frame, "mouse") and frame:IsShown() then dimmed[frame.target] = true end
+		end
+		return dimmed, valid, invalid
+	end
+	-- Fails if the takeover leaves an invalid item clickable, or covers a valid one.
+	it("dims and disables only the invalid item", function()
+		local dimmed, valid, invalid = looks(true)
+		assert.is_true(dimmed[invalid] == true)
+		assert.is_nil(dimmed[valid])
+	end)
+	-- Fails if the marks key alone starts dimming items.
+	it("the marks key alone dims nothing", function()
+		local dimmed = looks(false)
+		assert.is_nil(next(dimmed))
+	end)
 end)

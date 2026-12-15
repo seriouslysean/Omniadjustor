@@ -17,8 +17,13 @@ local overlays = setmetatable({}, { __mode = "k" })
 local actions = setmetatable({}, { __mode = "k" })
 local hooked = setmetatable({}, { __mode = "k" })
 local marksOn = false
--- Marks turned on by holding Alt, so releasing it turns off only those.
-local heldOn = false
+-- The takeover: the bags work for Omniadjustor. Valid items keep their colored marks, every other slot is dimmed and
+-- takes no click. markedBefore is whether the marks key had them on, so leaving the takeover puts that back.
+local takeover, markedBefore = false, false
+-- Per Blizzard item button, our cover for a slot the takeover disables: a plain frame that holds the mouse, so a
+-- click on it reaches nothing. Never a child of Blizzard's frames.
+local dimmers = setmetatable({}, { __mode = "k" })
+local DIM_ALPHA = 0.65
 -- The item button whose lights circle.
 local selected
 
@@ -48,8 +53,41 @@ local function CachedAction(itemButton)
 	return action
 end
 
+local function Dimmer(itemButton)
+	local dimmer = dimmers[itemButton]
+	if not dimmer then
+		dimmer = CreateFrame("Frame", nil, holder)
+		dimmer:SetAllPoints(itemButton)
+		dimmer:EnableMouse(true)
+		local shade = dimmer:CreateTexture(nil, "OVERLAY")
+		shade:SetAllPoints()
+		shade:SetColorTexture(0, 0, 0, DIM_ALPHA)
+		dimmers[itemButton] = dimmer
+	end
+	return dimmer
+end
+
+local function DimButton(itemButton, action)
+	local dim = takeover and itemButton:IsVisible() and (not action or action.greyed)
+	if not dim then
+		if dimmers[itemButton] then
+			dimmers[itemButton]:Hide()
+		end
+		return
+	end
+	local dimmer = Dimmer(itemButton)
+	dimmer:SetFrameStrata(itemButton:GetFrameStrata())
+	dimmer:SetFrameLevel(itemButton:GetFrameLevel() + OVERLAY_LEVELS)
+	dimmer:Show()
+end
+
 local function MarkButton(itemButton)
 	local action = marksOn and itemButton:IsVisible() and CachedAction(itemButton)
+	DimButton(itemButton, action)
+	-- A grey item is dimmed, not marked, while the takeover is on.
+	if takeover and action and action.greyed then
+		action = nil
+	end
 	if not action then
 		if overlays[itemButton] then
 			overlays[itemButton]:Hide()
@@ -76,6 +114,11 @@ function ns.RefreshMarks()
 	for itemButton, overlay in pairs(overlays) do
 		if not (marksOn and itemButton:IsVisible()) then
 			overlay:Hide()
+		end
+	end
+	for itemButton, dimmer in pairs(dimmers) do
+		if not (takeover and itemButton:IsVisible()) then
+			dimmer:Hide()
 		end
 	end
 	if marksOn then
@@ -112,7 +155,11 @@ end
 
 function ns.ToggleMarks()
 	marksOn = not marksOn and ns.BagsOpen()
-	heldOn = false
+	-- Inside the takeover the marks key only sets what is left once it ends.
+	if takeover then
+		markedBefore, marksOn = not markedBefore, true
+		return
+	end
 	wipe(actions)
 	ns.toolkit:Trace(ns.module, "marks toggled", "on", marksOn, "bags_open", (ns.BagsOpen()))
 	ns.RefreshMarks()
@@ -122,16 +169,23 @@ function ns.MarksOn()
 	return marksOn
 end
 
--- Holding Alt shows the marks; releasing it hides them again unless the marks key had them on already.
-function ns.HoldMarks(held)
-	if held and not marksOn and ns.BagsOpen() then
-		marksOn, heldOn = true, true
-		wipe(actions)
-		ns.RefreshMarks()
-	elseif not held and heldOn then
-		marksOn, heldOn = false, false
-		ns.RefreshMarks()
+function ns.TakeoverOn()
+	return takeover
+end
+
+-- Starts or ends the takeover. Ending it leaves the marks as the marks key had them.
+function ns.SetTakeover(on)
+	on = on and ns.BagsOpen() or false
+	if on == takeover then
+		return
 	end
+	if on then
+		markedBefore, takeover, marksOn = marksOn, true, true
+	else
+		takeover, marksOn = false, markedBefore and ns.BagsOpen()
+	end
+	wipe(actions)
+	ns.RefreshMarks()
 end
 
 -- A bag frame redrew its items (new contents, a sort): read them again.
@@ -194,7 +248,7 @@ function ns.InitMarks()
 		ns.RefreshMarks()
 		RunNextFrame(function()
 			if marksOn and not ns.BagsOpen() then
-				marksOn, heldOn = false, false
+				marksOn, takeover, markedBefore = false, false, false
 				ns.toolkit:Trace(ns.module, "marks off", "reason", "bags_closed")
 				ns.RefreshMarks()
 			end

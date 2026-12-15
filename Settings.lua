@@ -12,7 +12,7 @@ local SCHEMA = 0
 local MIGRATIONS = {}
 
 -- Per character, and off: a wrong press destroys the item.
-local CHARACTER_DEFAULTS = { allowEpics = false, allowItemSets = false }
+local CHARACTER_DEFAULTS = { allowEpics = false, allowItemSets = false, takeoverToggle = false }
 
 EventUtil.ContinueOnAddOnLoaded(addonName, function()
 	ns.db, ns.charDB = ns.toolkit:LoadSaved(ns.module, addonName .. "DB", { schema = SCHEMA, migrations = MIGRATIONS,
@@ -35,6 +35,11 @@ function ns.InitSettings()
 				default = CHARACTER_DEFAULTS.allowItemSets,
 				tooltip = L["Lets your use key disenchant pieces of item sets."],
 				note = L["An epic in an item set also needs Disenchant Epics."], onChange = ns.RefreshItems },
+		} },
+		-- Blizzard's own words and default for the same choice on its HUD Modifier (Gamepad.lua): hold unless checked.
+		{ heading = L["Bag Takeover"], place = "features", rows = {
+			{ kind = "checkbox", key = "takeoverToggle", label = GAMEPAD_MODIFIER_TOGGLE, default = CHARACTER_DEFAULTS.takeoverToggle,
+				tooltip = L["Press Ctrl and Alt together to start and end the takeover, instead of holding Alt."] },
 		} },
 		{ heading = SETTINGS_KEYBINDINGS_LABEL, place = "blizzard", rows = {
 			-- A key binding row shows no tooltip or note; the binding's name says what the key does.

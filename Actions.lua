@@ -58,7 +58,7 @@ end
 
 local keyActions = {}
 local function KeyAction(itemID)
-	keyActions[itemID] = keyActions[itemID] or { key = "key", type = "item", value = "item:" .. itemID,
+	keyActions[itemID] = keyActions[itemID] or { key = "key", type = "item", value = "item:" .. itemID, itemID = itemID,
 		color = RAID_CLASS_COLORS.ROGUE }
 	return keyActions[itemID]
 end

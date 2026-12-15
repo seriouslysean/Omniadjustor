@@ -89,27 +89,41 @@ button:SetScript("PreClick", function(self, _, down)
 end)
 button:SetScript("PostClick", PostClick)
 
--- Holding Alt over a marked item makes a click act on it, the way bag addons commonly work, with no key to bind.
--- A click on Blizzard's item button cannot cast for us, so a secure button of ours lies over the marked item while
--- Alt is held; it never covers an unmarked item, so every other click stays Blizzard's. Out of combat only: the
--- state driver below hides it as a fight starts.
+-- The takeover: with the bags open, the bags work for Omniadjustor. Valid items keep their colored marks, every other slot
+-- is dimmed and takes no click, and a left click on a valid item acts on it. Keyboard and mouse enter it by holding Alt,
+-- or, with Press to Toggle checked, by pressing Ctrl and Alt together; it stays on through each action and ends as the
+-- bags close or a fight starts. A click on Blizzard's item button cannot cast for an addon, so a secure button of ours lies
+-- over the valid item under the mouse; the state driver below hides it as a fight starts.
 local clicker = CreateFrame("Button", nil, UIParent, "SecureActionButtonTemplate")
 clicker:RegisterForClicks("LeftButtonUp")
 clicker:Hide()
 ns.clicker = clicker
-local altHeld = false
 
 clicker:SetScript("PreClick", function(self, _, down)
-	Prepare(self, self.bag, self.slot, down, "alt click")
+	Prepare(self, self.bag, self.slot, down, "takeover click")
 end)
 clicker:SetScript("PostClick", PostClick)
--- Covering the item takes its tooltip away, so the clicker shows the same one.
-clicker:SetScript("OnEnter", function(self)
-	if self.bag then
-		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-		GameTooltip:SetBagItem(self.bag, self.slot)
-		GameTooltip:Show()
+
+-- What a click does, by the game's own name: the spell, or the key used on the box.
+local function ActionName(action)
+	if action.itemID then
+		return C_Item.GetItemNameByID(action.itemID)
 	end
+	return C_Spell.GetSpellName(action.value)
+end
+
+-- Covering the item takes its tooltip away, so the clicker shows the same one, with what a click does at the bottom.
+clicker:SetScript("OnEnter", function(self)
+	if not self.bag then
+		return
+	end
+	GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+	GameTooltip:SetBagItem(self.bag, self.slot)
+	local name = self.action and ActionName(self.action)
+	if name then
+		GameTooltip:AddLine(self.action.color:WrapTextInColorCode(name))
+	end
+	GameTooltip:Show()
 end)
 clicker:SetScript("OnLeave", function(self)
 	GameTooltip:Hide()
@@ -120,23 +134,23 @@ clicker:SetScript("OnLeave", function(self)
 	end
 	if not InCombatLockdown() then
 		self:Hide()
-		self.bag, self.slot, self.itemButton = nil, nil, nil
+		self.bag, self.slot, self.itemButton, self.action = nil, nil, nil, nil
 	end
 end)
 
--- Over the item under the mouse while Alt is held, if that item is marked and not greyed; hidden otherwise.
+-- Over the item under the mouse during the takeover, if that item is valid; hidden otherwise.
 function ns.PlaceClicker(itemButton)
 	if InCombatLockdown() then
 		return
 	end
-	local action = altHeld and ns.MarksOn() and itemButton and itemButton:IsVisible()
+	local action = ns.TakeoverOn() and itemButton and itemButton:IsVisible()
 		and ns.ActionFor(itemButton:GetBagID(), itemButton:GetID())
 	if not action or action.greyed then
 		clicker:Hide()
-		clicker.bag, clicker.slot, clicker.itemButton = nil, nil, nil
+		clicker.bag, clicker.slot, clicker.itemButton, clicker.action = nil, nil, nil, nil
 		return
 	end
-	clicker.bag, clicker.slot, clicker.itemButton = itemButton:GetBagID(), itemButton:GetID(), itemButton
+	clicker.bag, clicker.slot, clicker.itemButton, clicker.action = itemButton:GetBagID(), itemButton:GetID(), itemButton, action
 	clicker:SetFrameStrata(itemButton:GetFrameStrata())
 	clicker:SetFrameLevel(itemButton:GetFrameLevel() + 10)
 	clicker:ClearAllPoints()
@@ -149,30 +163,33 @@ function ns.ClickerOver(itemButton)
 	return clicker:IsShown() and clicker.itemButton == itemButton
 end
 
--- Alt pressed or released: the marks follow it while the bags are open, on keyboard and mouse, out of combat. Marks the
--- player turned on with the marks key stay on when Alt is released.
-local function AltChanged()
-	local down = IsAltKeyDown() and true or false
-	if down == altHeld then
+local function SetTakeover(on)
+	if on and (InCombatLockdown() or toolkit.IsGamepadUI() or not ns.BagsOpen()) then
 		return
 	end
-	altHeld = down
-	if down and (InCombatLockdown() or toolkit.IsGamepadUI() or not ns.BagsOpen()) then
-		altHeld = false
+	if on == ns.TakeoverOn() then
 		return
 	end
-	toolkit:Trace(ns.module, "alt marks", "held", altHeld)
-	ns.HoldMarks(altHeld)
-	ns.PlaceClicker(altHeld and ns.hovered or nil)
+	ns.SetTakeover(on)
+	toolkit:Trace(ns.module, "takeover", "on", ns.TakeoverOn(), "toggle", ns.charDB and ns.charDB.takeoverToggle or false)
+	ns.PlaceClicker(ns.TakeoverOn() and ns.hovered or nil)
 end
-ns.AltChanged = AltChanged
 
--- The marks key needs no secure action: showing marks is plain UI.
-local marksButton = CreateFrame("Button", ns.MARKS_BUTTON_NAME, UIParent)
-marksButton:RegisterForClicks("AnyDown")
-marksButton:SetScript("OnClick", function()
-	ns.ToggleMarks()
-end)
+-- Hold: the takeover lasts while Alt is held. Press to Toggle: Ctrl and Alt down together switch it, once until both
+-- are released, so holding them never flickers it.
+local comboDown = false
+local function ModifiersChanged()
+	if ns.charDB and ns.charDB.takeoverToggle then
+		local both = IsAltKeyDown() and IsControlKeyDown()
+		if both and not comboDown then
+			SetTakeover(not ns.TakeoverOn())
+		end
+		comboDown = both and true or false
+	else
+		SetTakeover(IsAltKeyDown() and true or false)
+	end
+end
+ns.ModifiersChanged = ModifiersChanged
 
 -- Overrides belong to this frame, so clearing them never touches another addon's. A fight can start with
 -- the bags open, and then only restricted code can drop the stick keys: the state driver does it as combat
@@ -227,10 +244,8 @@ end
 local function Later()
 	RunNextFrame(function()
 		ApplyBindings()
-		if not ns.BagsOpen() and altHeld then
-			altHeld = false
-			ns.HoldMarks(false)
-			ns.PlaceClicker(nil)
+		if not ns.BagsOpen() then
+			SetTakeover(false)
 		end
 	end)
 end
@@ -252,16 +267,16 @@ events = toolkit:EventFrame(ns.module, {
 		Clear(clicker)
 		ApplyBindings()
 	end,
-	-- A fight ends any Alt hold; Alt is read again at the next press or release.
+	-- A fight ends the takeover; the state driver has already hidden the clicker.
 	PLAYER_REGEN_DISABLED = function()
-		if altHeld then
-			altHeld = false
-			ns.HoldMarks(false)
+		if ns.TakeoverOn() then
+			ns.SetTakeover(false)
+			toolkit:Trace(ns.module, "takeover", "on", false, "reason", "combat")
 		end
 	end,
 	MODIFIER_STATE_CHANGED = function(_, key)
-		if key == "LALT" or key == "RALT" then
-			AltChanged()
+		if key == "LALT" or key == "RALT" or key == "LCTRL" or key == "RCTRL" then
+			ModifiersChanged()
 		end
 	end,
 	UPDATE_BINDINGS = BindingsChanged,
