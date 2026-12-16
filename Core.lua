@@ -95,7 +95,9 @@ button:SetScript("PostClick", PostClick)
 -- bags close or a fight starts. A click on Blizzard's item button cannot cast for an addon, so a secure button of ours lies
 -- over the valid item under the mouse; the state driver below hides it as a fight starts.
 local clicker = CreateFrame("Button", nil, UIParent, "SecureActionButtonTemplate")
-clicker:RegisterForClicks("LeftButtonUp")
+-- Down and up both: the secure template acts on the one the ActionButtonUseKeyDown setting picks
+-- (SecureTemplates.lua, SecureActionButton_OnClick), as the use button does.
+clicker:RegisterForClicks("LeftButtonDown", "LeftButtonUp")
 clicker:Hide()
 ns.clicker = clicker
 
@@ -151,7 +153,7 @@ function ns.PlaceClicker(itemButton)
 		return
 	end
 	clicker.bag, clicker.slot, clicker.itemButton, clicker.action = itemButton:GetBagID(), itemButton:GetID(), itemButton, action
-	clicker:SetFrameStrata(itemButton:GetFrameStrata())
+	clicker:SetFrameStrata(ns.ABOVE_BAGS)
 	clicker:SetFrameLevel(itemButton:GetFrameLevel() + 10)
 	clicker:ClearAllPoints()
 	clicker:SetAllPoints(itemButton)

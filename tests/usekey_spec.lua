@@ -217,7 +217,8 @@ end)
 -- Ctrl and Alt together), and a left click on a valid item acts on it.
 local function item(slot)
 	return { IsVisible = function() return true end, GetBagID = function() return 0 end, GetID = function() return slot end,
-		GetFrameStrata = function() return "MEDIUM" end, GetFrameLevel = function() return 1 end }
+		GetFrameStrata = function() return "MEDIUM" end, GetFrameLevel = function() return 1 end,
+		GetSize = function() return 37, 37 end }
 end
 
 local function takeoverCase(case)
@@ -328,6 +329,7 @@ describe("takeover look", function()
 			local frame = real(...)
 			local visible = false
 			frame.SetAllPoints = function(_, target) frame.target = target end
+			frame.SetPoint = function(_, point, target) if point == "TOPLEFT" then frame.target = target end end
 			frame.Show = function() visible = true end
 			frame.Hide = function() visible = false end
 			frame.IsShown = function() return visible end

@@ -1,15 +1,22 @@
 -- GPL-3.0 with additional terms under section 7: README.md, "License".
 
--- Marks on bag items: the pet bar's autocast look (AutoCastOverlayTemplate), corners on every item the act
--- key can use, circling lights on the selected one, tinted per action. Shown only while the marks key has
--- them on and the bags are open.
+-- Marks on bag items: the action bar's spell-proc glow (ActionButtonSpellAlertTemplate) on every item the act
+-- key can use, tinted per action, brightest on the selected one. Shown only while the marks key has them on
+-- or the takeover runs, and the bags are open.
 local _, ns = ...
 
 -- The overlays are our own frames, only anchored to Blizzard's item buttons: nothing of ours becomes a
 -- child of their frames for gamepad navigation to find (toolkit standards, "Gamepad UI").
 local holder = CreateFrame("Frame", nil, UIParent)
+-- Blizzard's bag frames are toplevel and are raised above everything else in their MEDIUM strata as they open, so
+-- a higher frame level in MEDIUM still draws under the items. HIGH is the strata Blizzard uses above them
+-- (ContainerFrame.xml, ContainerFrameCombinedBags.CountContainer). Seen on the Mac, build 71427.
+ns.ABOVE_BAGS = "HIGH"
 -- Above the item button's own textures, cooldown and count.
 local OVERLAY_LEVELS = 5
+local GLOW_SCALE = 1.4
+-- Valid items other than the selected one glow fainter, so the selected one stands out.
+local UNSELECTED_ALPHA = 0.7
 
 -- Per Blizzard item button, kept here and never as a field on their frame: our overlay, and the button's
 -- action (false for none) since the last change to the bags, the spells or the skills.
@@ -23,7 +30,8 @@ local takeover, markedBefore = false, false
 -- Per Blizzard item button, our cover for a slot the takeover disables: a plain frame that holds the mouse, so a
 -- click on it reaches nothing. Never a child of Blizzard's frames.
 local dimmers = setmetatable({}, { __mode = "k" })
-local DIM_ALPHA = 0.65
+-- Blizzard's own dim for an item that does not match (ItemButtonTemplate.lua, UpdateItemContextOverlayTextures).
+local DIM_ALPHA = 0.8
 -- The item button whose lights circle.
 local selected
 
@@ -34,11 +42,16 @@ end
 local function Overlay(itemButton)
 	local overlay = overlays[itemButton]
 	if not overlay then
-		overlay = CreateFrame("Frame", nil, holder, "AutoCastOverlayTemplate")
-		overlay:SetAllPoints(itemButton)
-		-- The atlases are gold; desaturated, the vertex color gives each action its own.
-		overlay.Corners:SetDesaturated(true)
-		overlay.Shine:SetDesaturated(true)
+		overlay = CreateFrame("Frame", nil, holder, "ActionButtonSpellAlertTemplate")
+		-- Blizzard's size for the glow on an action button: 1.4 times the button (ActionButtonSpellAlerts.lua).
+		local width, height = itemButton:GetSize()
+		overlay:SetSize(width * GLOW_SCALE, height * GLOW_SCALE)
+		overlay:SetPoint("CENTER", itemButton)
+		-- The loop alone, without the opening burst. The atlas is gold; desaturated, the vertex color gives
+		-- each action its own.
+		overlay.ProcStartFlipbook:SetAlpha(0)
+		overlay.ProcLoopFlipbook:SetDesaturated(true)
+		overlay.animationPlaying = true
 		overlays[itemButton] = overlay
 	end
 	return overlay
@@ -57,7 +70,10 @@ local function Dimmer(itemButton)
 	local dimmer = dimmers[itemButton]
 	if not dimmer then
 		dimmer = CreateFrame("Frame", nil, holder)
-		dimmer:SetAllPoints(itemButton)
+		-- The bag's quest border is 37x38 from the slot's top, below a 36 or 37 high slot (ContainerFrame.xml,
+		-- IconQuestTexture), so the cover reaches its bottom edge.
+		dimmer:SetPoint("TOPLEFT", itemButton)
+		dimmer:SetPoint("BOTTOMRIGHT", itemButton.IconQuestTexture or itemButton, "BOTTOMRIGHT")
 		dimmer:EnableMouse(true)
 		local shade = dimmer:CreateTexture(nil, "OVERLAY")
 		shade:SetAllPoints()
@@ -76,7 +92,7 @@ local function DimButton(itemButton, action)
 		return
 	end
 	local dimmer = Dimmer(itemButton)
-	dimmer:SetFrameStrata(itemButton:GetFrameStrata())
+	dimmer:SetFrameStrata(ns.ABOVE_BAGS)
 	dimmer:SetFrameLevel(itemButton:GetFrameLevel() + OVERLAY_LEVELS)
 	dimmer:Show()
 end
@@ -95,14 +111,15 @@ local function MarkButton(itemButton)
 		return
 	end
 	local overlay = Overlay(itemButton)
-	-- Bag frames are raised when clicked, so the layer is read each time.
-	overlay:SetFrameStrata(itemButton:GetFrameStrata())
+	overlay:SetFrameStrata(ns.ABOVE_BAGS)
 	overlay:SetFrameLevel(itemButton:GetFrameLevel() + OVERLAY_LEVELS)
 	local r, g, b = action.color:GetRGB()
-	overlay.Corners:SetVertexColor(r, g, b)
-	overlay.Shine:SetVertexColor(r, g, b)
+	overlay.ProcLoopFlipbook:SetVertexColor(r, g, b)
+	overlay:SetAlpha(itemButton == selected and 1 or UNSELECTED_ALPHA)
 	overlay:Show()
-	overlay:ShowAutoCastEnabled(itemButton == selected)
+	if not overlay.ProcLoop:IsPlaying() then
+		overlay.ProcLoop:Play()
+	end
 end
 
 -- Every open bag's items, read again; and no overlay left on a button that is gone.
