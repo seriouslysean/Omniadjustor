@@ -101,8 +101,12 @@ clicker:RegisterForClicks("LeftButtonDown", "LeftButtonUp")
 clicker:Hide()
 ns.clicker = clicker
 
+-- Only the slot the button shows now: a bag closed or redrawn under a held Alt can leave ours over another or no item.
 clicker:SetScript("PreClick", function(self, _, down)
-	Prepare(self, self.bag, self.slot, down, "takeover click")
+	local itemButton = self.itemButton
+	local live = ns.TakeoverOn() and itemButton and itemButton:IsVisible() and itemButton:GetBagID() == self.bag
+		and itemButton:GetID() == self.slot
+	Prepare(self, live and self.bag or nil, live and self.slot or nil, down, "takeover click")
 end)
 clicker:SetScript("PostClick", PostClick)
 
@@ -166,10 +170,10 @@ function ns.ClickerOver(itemButton)
 end
 
 local function SetTakeover(on)
-	if on and (InCombatLockdown() or toolkit.IsGamepadUI() or not ns.BagsOpen() or not ns.AnyAction()) then
+	if on == ns.TakeoverOn() then
 		return
 	end
-	if on == ns.TakeoverOn() then
+	if on and (InCombatLockdown() or toolkit.IsGamepadUI() or not ns.BagsOpen() or not ns.AnyAction()) then
 		return
 	end
 	ns.SetTakeover(on)

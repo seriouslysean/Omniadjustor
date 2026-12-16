@@ -41,20 +41,28 @@ function ns.BagsOpen()
 	return IsAnyBagOpen() and true or false
 end
 
+-- Blizzard's template ties its OnHide to a call that can restart the loop (ActionButtonSpellAlerts.xml), so the
+-- loop is stopped here, not left to hiding.
+local function HideOverlay(overlay)
+	overlay:Hide()
+	overlay.Glow.ProcLoop:Stop()
+end
+
 local function Overlay(itemButton)
 	local overlay = overlays[itemButton]
 	if not overlay then
 		overlay = CreateFrame("Frame", nil, holder)
 		overlay:SetAllPoints(itemButton)
-		local width, height = itemButton:GetSize()
 		local glow = CreateFrame("Frame", nil, overlay, "ActionButtonSpellAlertTemplate")
-		glow:SetSize(width * GLOW_SCALE, height * GLOW_SCALE)
 		glow:SetPoint("CENTER")
+		-- Sized from the overlay, in our scale: Blizzard scales a crowded bag down (ContainerFrame.lua).
+		overlay:SetScript("OnSizeChanged", function(_, width, height)
+			glow:SetSize(width * GLOW_SCALE, height * GLOW_SCALE)
+		end)
 		-- The loop alone, without the opening burst. The atlas is gold; desaturated, the vertex color gives
 		-- each action its own.
 		glow.ProcStartFlipbook:SetAlpha(0)
 		glow.ProcLoopFlipbook:SetDesaturated(true)
-		glow.animationPlaying = true
 		-- The template is hidden until shown (ActionButtonSpellAlerts.xml); the overlay shows and hides it with itself.
 		glow:Show()
 		overlay.Glow = glow
@@ -112,7 +120,7 @@ local function MarkButton(itemButton)
 	end
 	if not action then
 		if overlays[itemButton] then
-			overlays[itemButton]:Hide()
+			HideOverlay(overlays[itemButton])
 		end
 		return
 	end
@@ -128,15 +136,11 @@ local function MarkButton(itemButton)
 	end
 end
 
--- Every open bag's items, read again; and no overlay left on a button that is gone.
-function ns.RefreshMarks()
-	--@debug@
-	local started = debugprofilestop()
-	--@end-debug@
-	selected = select(3, ns.TargetSlot())
+-- No overlay or cover left on a button that is gone: a closed bag, or a button Blizzard released to its pool.
+local function Sweep()
 	for itemButton, overlay in pairs(overlays) do
-		if not (marksOn and itemButton:IsVisible()) then
-			overlay:Hide()
+		if overlay:IsShown() and not (marksOn and itemButton:IsVisible()) then
+			HideOverlay(overlay)
 		end
 	end
 	for itemButton, dimmer in pairs(dimmers) do
@@ -144,6 +148,15 @@ function ns.RefreshMarks()
 			dimmer:Hide()
 		end
 	end
+end
+
+-- Every open bag's items, read again; and no overlay left on a button that is gone.
+function ns.RefreshMarks()
+	--@debug@
+	local started = debugprofilestop()
+	--@end-debug@
+	selected = select(3, ns.TargetSlot())
+	Sweep()
 	if marksOn then
 		for _, frame in ContainerFrameUtil_EnumerateContainerFrames() do
 			if frame:IsShown() then
@@ -153,6 +166,7 @@ function ns.RefreshMarks()
 			end
 		end
 	end
+	ns.PlaceClicker(ns.hovered)
 	--@debug@
 	ns.toolkit:Time(ns.module, "marks", started)
 	--@end-debug@
@@ -226,15 +240,18 @@ function ns.SetTakeover(on)
 	ns.RefreshMarks()
 end
 
--- A bag frame redrew its items (new contents, a sort): read them again.
+-- A bag frame redrew its items (new contents, a sort, buttons reused for other slots): read that frame's items
+-- again, and only those. Blizzard redraws each changed bag in turn, so a full pass here would run once per bag.
 local function ItemsUpdated(frame)
 	if not marksOn then
 		return
 	end
+	Sweep()
 	for _, itemButton in frame:EnumerateValidItems() do
 		actions[itemButton] = nil
+		MarkButton(itemButton)
 	end
-	ns.RefreshMarks()
+	ns.PlaceClicker(ns.hovered)
 end
 
 -- Each container frame copies its mixin's methods when it is made (CreateFromMixins), so the hook goes on

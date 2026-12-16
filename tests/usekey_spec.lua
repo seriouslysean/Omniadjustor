@@ -267,6 +267,9 @@ local function takeoverCase(case)
 	end
 	result.on, result.shown = ns.TakeoverOn(), shown
 	if shown then
+		-- The bag closes, or Blizzard gives the button to another slot, while Alt is still held.
+		if case.closed then hovered.IsVisible = function() return false end end
+		if case.reused then hovered.GetID = function() return 5 end end
 		ns.clicker:GetScript("PreClick")(ns.clicker)
 		result.attributes = attributes
 	end
@@ -298,6 +301,17 @@ describe("takeover", function()
 		assert.equals(0, result.attributes["target-bag"])
 		assert.equals(3, result.attributes["target-slot"])
 	end)
+	-- Each row fails if a click casts on a slot the button no longer shows.
+	for _, case in ipairs({ { "a click after the bag closes casts nothing", { closed = true } },
+		{ "a click after the button moves to another slot casts nothing", { reused = true } } }) do
+		it(case[1], function()
+			local ns = load()
+			case[2].action = ns.ACTIONS.disenchant
+			local result = takeoverCase(case[2])
+			assert.is_nil(result.attributes.type)
+			assert.is_nil(result.attributes["target-slot"])
+		end)
+	end
 	-- Each row fails if our button lies over an item the takeover must leave disabled, or the takeover starts where it must not.
 	for _, case in ipairs({
 		{ "an item with no action takes no click", { action = false, other = "disenchant" }, true },
