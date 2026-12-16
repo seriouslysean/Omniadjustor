@@ -1,7 +1,7 @@
 -- GPL-3.0 with additional terms under section 7: README.md, "License".
 
--- Marks on bag items: the action bar's spell-proc glow (ActionButtonSpellAlertTemplate) on every item the act
--- key can use, tinted per action, brightest on the selected one. Shown only while the marks key has them on
+-- Marks on bag items: on every item the act key can use, the action bar's spell-proc glow
+-- (ActionButtonSpellAlertTemplate) in the action's color, full on the hovered or selected one. Shown only while the marks key has them on
 -- or the takeover runs, and the bags are open.
 local _, ns = ...
 
@@ -10,13 +10,15 @@ local _, ns = ...
 local holder = CreateFrame("Frame", nil, UIParent)
 -- Blizzard's bag frames are toplevel and are raised above everything else in their MEDIUM strata as they open, so
 -- a higher frame level in MEDIUM still draws under the items. HIGH is the strata Blizzard uses above them
--- (ContainerFrame.xml, ContainerFrameCombinedBags.CountContainer). Seen on the Mac, build 71427.
+-- (ContainerFrame.xml, ContainerFrameCombinedBags.CountContainer).
 ns.ABOVE_BAGS = "HIGH"
 -- Above the item button's own textures, cooldown and count.
 local OVERLAY_LEVELS = 5
-local GLOW_SCALE = 1.4
--- Valid items other than the selected one glow fainter, so the selected one stands out.
-local UNSELECTED_ALPHA = 0.7
+-- Blizzard draws the glow at 1.4 times an action button (ActionButtonSpellAlerts.lua), over its edge. Larger, its
+-- inner edge clears the slot, so the item's quality border stays in view.
+local GLOW_SCALE = 1.6
+-- Valid items away from the cursor glow at 40%, so the one under it stands out.
+local UNSELECTED_ALPHA = 0.4
 
 -- Per Blizzard item button, kept here and never as a field on their frame: our overlay, and the button's
 -- action (false for none) since the last change to the bags, the spells or the skills.
@@ -32,7 +34,7 @@ local takeover, markedBefore = false, false
 local dimmers = setmetatable({}, { __mode = "k" })
 -- Blizzard's own dim for an item that does not match (ItemButtonTemplate.lua, UpdateItemContextOverlayTextures).
 local DIM_ALPHA = 0.8
--- The item button whose lights circle.
+-- The item button that glows in full: the hovered or selected one.
 local selected
 
 function ns.BagsOpen()
@@ -42,16 +44,20 @@ end
 local function Overlay(itemButton)
 	local overlay = overlays[itemButton]
 	if not overlay then
-		overlay = CreateFrame("Frame", nil, holder, "ActionButtonSpellAlertTemplate")
-		-- Blizzard's size for the glow on an action button: 1.4 times the button (ActionButtonSpellAlerts.lua).
+		overlay = CreateFrame("Frame", nil, holder)
+		overlay:SetAllPoints(itemButton)
 		local width, height = itemButton:GetSize()
-		overlay:SetSize(width * GLOW_SCALE, height * GLOW_SCALE)
-		overlay:SetPoint("CENTER", itemButton)
+		local glow = CreateFrame("Frame", nil, overlay, "ActionButtonSpellAlertTemplate")
+		glow:SetSize(width * GLOW_SCALE, height * GLOW_SCALE)
+		glow:SetPoint("CENTER")
 		-- The loop alone, without the opening burst. The atlas is gold; desaturated, the vertex color gives
 		-- each action its own.
-		overlay.ProcStartFlipbook:SetAlpha(0)
-		overlay.ProcLoopFlipbook:SetDesaturated(true)
-		overlay.animationPlaying = true
+		glow.ProcStartFlipbook:SetAlpha(0)
+		glow.ProcLoopFlipbook:SetDesaturated(true)
+		glow.animationPlaying = true
+		-- The template is hidden until shown (ActionButtonSpellAlerts.xml); the overlay shows and hides it with itself.
+		glow:Show()
+		overlay.Glow = glow
 		overlays[itemButton] = overlay
 	end
 	return overlay
@@ -114,11 +120,11 @@ local function MarkButton(itemButton)
 	overlay:SetFrameStrata(ns.ABOVE_BAGS)
 	overlay:SetFrameLevel(itemButton:GetFrameLevel() + OVERLAY_LEVELS)
 	local r, g, b = action.color:GetRGB()
-	overlay.ProcLoopFlipbook:SetVertexColor(r, g, b)
-	overlay:SetAlpha(itemButton == selected and 1 or UNSELECTED_ALPHA)
+	overlay.Glow.ProcLoopFlipbook:SetVertexColor(r, g, b)
+	overlay.Glow:SetAlpha(itemButton == selected and 1 or UNSELECTED_ALPHA)
 	overlay:Show()
-	if not overlay.ProcLoop:IsPlaying() then
-		overlay.ProcLoop:Play()
+	if not overlay.Glow.ProcLoop:IsPlaying() then
+		overlay.Glow.ProcLoop:Play()
 	end
 end
 
@@ -152,7 +158,7 @@ function ns.RefreshMarks()
 	--@end-debug@
 end
 
--- A cursor move changes only which item's lights circle: the old one and the new one.
+-- A cursor move changes only which item glows in full: the old one and the new one.
 function ns.SelectionChanged()
 	if not marksOn then
 		return
