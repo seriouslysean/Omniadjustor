@@ -25,7 +25,7 @@ None. Waiting for item data uses `GET_ITEM_INFO_RECEIVED`, as Blizzard's own ite
 
 ## Marks
 
-- Marks are the action bar's spell-proc glow (`ActionButtonSpellAlertTemplate`), loop only, tinted per action, on every item the use key can act on. Glows away from the selected item are at 40%, the selected one is full. The glow is 1.6 times the slot, not Blizzard's 1.4, so the item's quality border stays in view. A colored border was tried and dropped, since a purple border reads as an epic item. Seen on the Mac, build 71427.
+- Marks are the action bar's spell-proc glow (`ActionButtonSpellAlertTemplate`), loop only, tinted per action, on every item the use key can act on. Glows away from the selected item are at 30%, the selected one is full. The glow is 1.6 times the slot, not Blizzard's 1.4, so the item's quality border stays in view. A colored border was tried and dropped, since a purple border reads as an epic item. Seen on the Mac, build 71427.
 - Marks, covers and our secure button use the HIGH strata. Blizzard's bag frames are toplevel and are raised over everything in MEDIUM, so a higher level in MEDIUM still draws under the items (`ContainerFrame.xml`, `ContainerFrameCombinedBags.CountContainer` is HIGH). Covers use Blizzard's 0.8 dim and reach the bag's 37x38 quest border (`IconQuestTexture`). Seen on the Mac, build 71427.
 - Our secure button registers left down and up. `SecureActionButton_OnClick` acts on the one `ActionButtonUseKeyDown` picks. Seen on the Mac, build 71427: a click starts Disenchant.
 - The overlays are our own frames, anchored to Blizzard's item buttons, never their children, so gamepad navigation never finds them.

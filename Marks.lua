@@ -17,8 +17,8 @@ local OVERLAY_LEVELS = 5
 -- Blizzard draws the glow at 1.4 times an action button (ActionButtonSpellAlerts.lua), over its edge. Larger, its
 -- inner edge clears the slot, so the item's quality border stays in view.
 local GLOW_SCALE = 1.6
--- Valid items away from the cursor glow at 40%, so the one under it stands out.
-local UNSELECTED_ALPHA = 0.4
+-- Valid items away from the cursor glow at 30%, so the one under it stands out.
+local UNSELECTED_ALPHA = 0.3
 
 -- Per Blizzard item button, kept here and never as a field on their frame: our overlay, and the button's
 -- action (false for none) since the last change to the bags, the spells or the skills.
