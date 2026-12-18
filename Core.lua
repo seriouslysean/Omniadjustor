@@ -209,13 +209,24 @@ owner:SetAttribute("_onstate-fight", [[
 ]])
 RegisterStateDriver(owner, "fight", "[combat]combat;peace")
 
+-- Every bag open and close reapplies: log a line only when the stick state changes.
+local stickState
+local function SticksChanged(state)
+	local changed = state ~= stickState
+	stickState = state
+	return changed
+end
+
 local function ApplyBindings()
 	if InCombatLockdown() then
 		return
 	end
 	ClearOverrideBindings(owner)
 	if not (toolkit.IsGamepadUI() and ns.BagsOpen()) then
-		toolkit:Trace(ns.module, "stick keys off", "reason", toolkit.IsGamepadUI() and "bags_closed" or "not_controller_style")
+		local reason = toolkit.IsGamepadUI() and "bags_closed" or "not_controller_style"
+		if SticksChanged(reason) then
+			toolkit:Trace(ns.module, "stick keys off", "reason", reason)
+		end
 		return
 	end
 	-- A keyboard key bound at a computer is in the same saved set, and leaves the controller without one: only pad keys count.
@@ -231,7 +242,9 @@ local function ApplyBindings()
 		toolkit:SayOnce(ns.module, ns.db, "actStickTold", ns.voice.actStick)
 	end
 	-- A stick is false where the player bound a pad key of their own.
-	toolkit:Trace(ns.module, "stick keys on", "use_stick", act, "marks_stick", marks)
+	if SticksChanged(tostring(act) .. tostring(marks)) then
+		toolkit:Trace(ns.module, "stick keys on", "use_stick", act, "marks_stick", marks)
+	end
 end
 
 -- Our own overrides fire UPDATE_BINDINGS too: reapply only when the player's keys changed.
