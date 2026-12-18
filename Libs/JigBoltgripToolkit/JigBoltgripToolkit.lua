@@ -6,7 +6,7 @@
 
 -- The module record's fields this file reads: addon, title, short, workingSection, tester, once, state and stateCVars. It
 -- writes category and layout (RegisterModule). A field it reads is part of the contract between the files.
-local MAJOR, MINOR = "JigBoltgripToolkit-2.0", 147
+local MAJOR, MINOR = "JigBoltgripToolkit-2.0", 152
 local lib = LibStub:NewLibrary(MAJOR, MINOR)
 if not lib then
 	return
@@ -53,8 +53,9 @@ function lib.LogLine(event, ...)
 		assert(type(key) == "string" and key:match("^[a-z][a-z0-9_]*$"),
 			("log key %s after %q is not snake_case"):format(tostring(key), tostring(event)))
 		local kind = type(value)
-		local text = value == nil and "-" or kind == "number" and LogNumber(key, value) or kind == "boolean" and tostring(value)
-			or lib.LogValue(value)
+		-- A secret value errors on any compare, so a line that carries one still writes, with the value unread.
+		local text = issecretvalue and issecretvalue(value) and "<secret>" or value == nil and "-"
+			or kind == "number" and LogNumber(key, value) or kind == "boolean" and tostring(value) or lib.LogValue(value)
 		parts[#parts + 1] = key .. "=" .. text
 	end
 	return table.concat(parts, " ")
@@ -420,7 +421,7 @@ local function BlameFromStack(stack, gameAddon)
 	end
 	if kitVia then return kitVia, Tag("owner", "kit", "copy", kitVia) end
 	if gameAddon and lib.logs[gameAddon] then return gameAddon, Tag("owner", gameAddon, "source", "game") end
-	-- None of ours: the first other addon on the stack, as a refusal Blizzard's code makes names no addon.
+	-- No toolkit addon on the stack: name the first other addon there, as a refusal Blizzard's code makes names none.
 	return lib.logOrder[1], Tag("owner", "unknown", "blamed", gameAddon, "stack_addon", other)
 end
 
@@ -436,7 +437,7 @@ local function LogBlamed(line, stack, gameAddon, extra)
 	local owner, tag = BlameFromStack(stack, gameAddon)
 	local log = owner and lib.logs[owner]
 	if log and log.tester then
-		-- A tester's log holds our own faults only: nothing from other addons, and only our lines of the stack.
+		-- A tester's log holds the toolkit's own faults only: nothing from other addons, and only the toolkit's lines of the stack.
 		if tag:find("owner=unknown", 1, true) then return end
 		lib:Log(log.module, Scrub(line) .. tag)
 		for part in tostring(stack or ""):gmatch("[^\n]+") do
