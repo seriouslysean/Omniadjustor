@@ -9,6 +9,9 @@
 ## SavedVariables: OmniadjustorDB
 ## SavedVariablesPerCharacter: OmniadjustorCharDB
 ## IconTexture: Interface\Icons\Trade_Engineering
+## AddonCompartmentFunc: JigBoltgripToolkit_OnAddonCompartmentClick
+## AddonCompartmentFuncOnEnter: JigBoltgripToolkit_OnAddonCompartmentEnter
+## AddonCompartmentFuncOnLeave: JigBoltgripToolkit_OnAddonCompartmentLeave
 
 Libs\LibStub\LibStub.lua
 Libs\AceLocale-3.0\AceLocale-3.0.lua
