@@ -23,8 +23,12 @@ _G["BINDING_NAME_" .. ns.MARKS_BINDING] = L["Show Usable Items"]
 -- The controller takeover: a right stick press with the bags open starts or ends it, and A acts on the selected item while
 -- it lasts. The gamepad bags bind neither stick press, and the right stick only scrolls lists (ContainerFrame.lua,
 -- ContainerFrameCombinedBagsMixin:SetupGamepad; SmartNavigation.lua, rightStickScrollBindings).
+-- Blizzard's GAMEPAD_STICK_RIGHT_PRESS and GAMEPAD_FACE_BOTTOM (GamepadConstants.lua). The kit's stand-in client has
+-- neither, so the values are written out.
 ns.TAKEOVER_KEY = "PADRSTICK"
 ns.CAST_KEY = "PAD1"
+-- The mouse button name the right stick clicks the marks button with.
+local TAKEOVER_CLICK = "Takeover"
 
 -- Blizzard's own mark on a bag item button, the one its gamepad footer reads (ContainerFrame.xml, buttonContext). Bag
 -- buttons, the bag bar's included, carry the other.
@@ -33,7 +37,7 @@ local BAG_CONTEXT = "ButtonContext_OpenBagDropdownSettings"
 
 -- The bag slot the player means: the gamepad cursor's item, else the item under the mouse.
 function ns.TargetSlot()
-	local button = toolkit.IsGamepadUI() and SmartNavigation and SmartNavigation:GetCurrentButton() or ns.hovered
+	local button = toolkit.IsGamepadUI() and SmartNavigation:GetCurrentButton() or ns.hovered
 	-- The cursor can land on a button the game forbids to addons, as in the trade window: any other method on one raises.
 	if button and not button:IsForbidden() and button.buttonContext == ns.ITEM_CONTEXT and button:IsVisible() then
 		return button:GetBagID(), button:GetID(), button
@@ -45,8 +49,9 @@ local button = CreateFrame("Button", ns.BUTTON_NAME, UIParent, "SecureActionButt
 button:RegisterForClicks("AnyDown", "AnyUp")
 ns.button = button
 
+local ACTION_ATTRIBUTES = { "type", "spell", "item", "target-bag", "target-slot" }
 local function Clear(self)
-	for _, attribute in ipairs({ "type", "spell", "item", "target-bag", "target-slot" }) do
+	for _, attribute in ipairs(ACTION_ATTRIBUTES) do
 		self:SetAttribute(attribute, nil)
 	end
 end
@@ -98,7 +103,7 @@ local SetTakeover, ApplyBindings
 local marksButton = CreateFrame("Button", ns.MARKS_BUTTON_NAME, UIParent)
 marksButton:RegisterForClicks("AnyDown")
 marksButton:SetScript("OnClick", function(_, mouseButton)
-	if mouseButton == "Takeover" then
+	if mouseButton == TAKEOVER_CLICK then
 		SetTakeover(not ns.TakeoverOn())
 	else
 		ns.ToggleMarks()
@@ -191,18 +196,19 @@ function ns.ClickerOver(itemButton)
 	return clicker:IsShown() and clicker.itemButton == itemButton
 end
 
-function SetTakeover(on)
+function SetTakeover(on, reason)
 	if on == ns.TakeoverOn() then
 		return
 	end
 	if on and (InCombatLockdown() or not ns.BagsOpen() or not ns.AnyAction()) then
 		return
 	end
-	ns.SetTakeover(on)
+	ns.MarkTakeover(on)
 	if ns.TakeoverOn() then
 		toolkit:SayOnce(ns.module, ns.db, "takeoverTold", ns.voice.takeover)
 	end
-	toolkit:Trace(ns.module, "takeover", "on", ns.TakeoverOn(), "toggle", ns.charDB and ns.charDB.takeoverToggle or false)
+	toolkit:Trace(ns.module, "takeover", "on", ns.TakeoverOn(), "toggle", ns.charDB and ns.charDB.takeoverToggle or false,
+		"reason", reason)
 	ns.PlaceClicker(ns.TakeoverOn() and ns.hovered or nil)
 	ApplyBindings()
 end
@@ -226,10 +232,10 @@ local function ModifiersChanged()
 	end
 end
 
--- Overrides belong to this frame, so clearing them never touches another addon's. A binding change fires UPDATE_BINDINGS
--- inside the code that made it (KeyBindingsDocumentation.lua, SynchronousEvent), so every change runs in this frame's
--- snippets, which run securely even when addon code sets the attribute (RestrictedExecution.lua, CallRestrictedClosure). A
--- fight drops the pad keys as it starts, and its end puts back the ones set before it.
+-- Overrides belong to this frame, so clearing them never touches another addon's. A binding call fires UPDATE_BINDINGS
+-- inside the code that made it (KeyBindingsDocumentation.lua, SynchronousEvent), so addon code only sets state-pad and
+-- this frame's snippets bind, which run securely even when addon code sets the attribute (RestrictedExecution.lua,
+-- CallRestrictedClosure). A fight drops the pad keys as it starts, and its end puts back the ones set before it.
 local owner = CreateFrame("Frame", nil, UIParent, "SecureHandlerStateTemplate")
 owner:SetFrameRef("clicker", clicker)
 owner:SetAttribute("_apply", ([[
@@ -239,12 +245,12 @@ owner:SetAttribute("_apply", ([[
 		return
 	end
 	if pad == "bags" or pad == "takeover" then
-		self:SetBindingClick(true, %q, %q, "Takeover")
+		self:SetBindingClick(true, %q, %q, %q)
 	end
 	if pad == "takeover" then
 		self:SetBindingClick(true, %q, %q)
 	end
-]]):format(ns.TAKEOVER_KEY, ns.MARKS_BUTTON_NAME, ns.CAST_KEY, ns.BUTTON_NAME))
+]]):format(ns.TAKEOVER_KEY, ns.MARKS_BUTTON_NAME, TAKEOVER_CLICK, ns.CAST_KEY, ns.BUTTON_NAME))
 owner:SetAttribute("_onstate-pad", [[
 	self:RunAttribute("_apply", newstate)
 ]])
@@ -254,11 +260,11 @@ owner:SetAttribute("_retake", ([[
 	if self:GetAttribute("state-fight") == "combat" or pad == "none" then
 		return
 	end
-	self:SetBindingClick(true, %q, %q, "Takeover")
+	self:SetBindingClick(true, %q, %q, %q)
 	if pad == "takeover" then
 		self:SetBindingClick(true, %q, %q)
 	end
-]]):format(ns.TAKEOVER_KEY, ns.MARKS_BUTTON_NAME, ns.CAST_KEY, ns.BUTTON_NAME))
+]]):format(ns.TAKEOVER_KEY, ns.MARKS_BUTTON_NAME, TAKEOVER_CLICK, ns.CAST_KEY, ns.BUTTON_NAME))
 owner:SetAttribute("_onstate-fight", [[
 	if newstate == "combat" then
 		local clicker = self:GetFrameRef("clicker")
@@ -281,7 +287,7 @@ function ApplyBindings(retake)
 		return
 	end
 	local pad = "none"
-	local context = toolkit.IsGamepadUI() and SmartNavigation and SmartNavigation:GetCurrentButtonContext()
+	local context = toolkit.IsGamepadUI() and SmartNavigation:GetCurrentButtonContext()
 	if (context == ns.ITEM_CONTEXT or context == BAG_CONTEXT) and ns.BagsOpen() then
 		pad = ns.TakeoverOn() and context == ns.ITEM_CONTEXT and "takeover" or "bags"
 	end
@@ -313,7 +319,7 @@ local function Later()
 	RunNextFrame(function()
 		ApplyBindings()
 		if not ns.BagsOpen() then
-			SetTakeover(false)
+			SetTakeover(false, "bags_closed")
 		end
 	end)
 end
@@ -339,12 +345,9 @@ events = toolkit:EventFrame(ns.module, {
 		Clear(clicker)
 		ApplyBindings()
 	end,
-	-- A fight ends the takeover; the state driver has already hidden the clicker.
+	-- A fight ends the takeover; the state driver has already hidden the clicker and dropped the keys.
 	PLAYER_REGEN_DISABLED = function()
-		if ns.TakeoverOn() then
-			ns.SetTakeover(false)
-			toolkit:Trace(ns.module, "takeover", "on", false, "reason", "combat")
-		end
+		SetTakeover(false, "combat")
 	end,
 	-- The kit passes the event's own arguments: key, then down.
 	MODIFIER_STATE_CHANGED = function(key)
@@ -355,7 +358,7 @@ events = toolkit:EventFrame(ns.module, {
 	-- Each style starts and ends the takeover its own way, so a switch ends it: Alt released on a controller, or the right
 	-- stick unbound on a keyboard, would leave it on.
 	INPUT_DEVICE_INTERFACE_TRANSITION = function()
-		SetTakeover(false)
+		SetTakeover(false, "style_switch")
 		ApplyBindings()
 	end,
 })

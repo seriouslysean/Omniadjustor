@@ -20,7 +20,8 @@ local function Status()
 		"Client: " .. table.concat({ GetBuildInfo() }, " ", 1, 4),
 		"Use key: " .. Keys(ns.BINDING) .. ", marks key: " .. Keys(ns.MARKS_BINDING),
 		"Controller style: " .. tostring(toolkit.IsGamepadUI()),
-		"Bags open: " .. tostring(ns.BagsOpen()) .. ", marks on: " .. tostring(ns.MarksOn()),
+		"Bags open: " .. tostring(ns.BagsOpen()) .. ", marks on: " .. tostring(ns.MarksOn())
+			.. ", takeover on: " .. tostring(ns.TakeoverOn()) .. ", press to toggle: " .. tostring(ns.charDB.takeoverToggle),
 		("Selected item: bag %s slot %s, action %s"):format(tostring(bag), tostring(slot),
 			action and (action.key .. " " .. tostring(action.value or reason)) or tostring(reason)),
 	}
@@ -58,7 +59,8 @@ function ns.module.state()
 	end
 	local pairsList = { "use_key", Bound(ns.BINDING), "marks_key", Bound(ns.MARKS_BINDING),
 		"controller_style", toolkit.IsGamepadUI() and true or false,
-		"allow_epics", ns.charDB.allowEpics, "allow_item_sets", ns.charDB.allowItemSets }
+		"allow_epics", ns.charDB.allowEpics, "allow_item_sets", ns.charDB.allowItemSets,
+		"takeover_toggle", ns.charDB.takeoverToggle }
 	for _, key in ipairs({ "disenchant", "pickLock", "comprehend" }) do
 		table.insert(pairsList, "knows_" .. key:lower())
 		table.insert(pairsList, ns.KnownSpell(ns.ACTIONS[key].value) and true or false)

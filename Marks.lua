@@ -172,11 +172,15 @@ local function DimBagButtons()
 	if not GamepadBagBar then
 		return
 	end
-	for bag = KEYRING_CONTAINER, NUM_TOTAL_EQUIPPED_BAG_SLOTS do
+	for bag = 0, NUM_TOTAL_BAG_FRAMES do
 		local bagButton = GamepadBagBar:GetBagButton(bag)
 		if bagButton then
 			DimButton(bagButton, nil)
 		end
+	end
+	local keyRing = GamepadBagBar:GetBagButton(KEYRING_CONTAINER)
+	if keyRing then
+		DimButton(keyRing, nil)
 	end
 end
 
@@ -234,12 +238,12 @@ function ns.SelectionChanged()
 end
 
 function ns.ToggleMarks()
-	marksOn = not marksOn and ns.BagsOpen()
 	-- Inside the takeover the marks key only sets what is left once it ends.
 	if takeover then
-		markedBefore, marksOn = not markedBefore, true
+		markedBefore = not markedBefore
 		return
 	end
+	marksOn = not marksOn and ns.BagsOpen()
 	wipe(actions)
 	ns.toolkit:Trace(ns.module, "marks toggled", "on", marksOn, "bags_open", (ns.BagsOpen()))
 	ns.RefreshMarks()
@@ -266,8 +270,9 @@ function ns.TakeoverOn()
 	return takeover
 end
 
--- Starts or ends the takeover. Ending it leaves the marks as the marks key had them.
-function ns.SetTakeover(on)
+-- The marks' side of starting or ending the takeover (Core.lua, SetTakeover). Ending it leaves the marks as the marks key
+-- had them.
+function ns.MarkTakeover(on)
 	on = on and ns.BagsOpen() or false
 	if on == takeover then
 		return
@@ -317,9 +322,7 @@ function ns.InitMarks()
 		end
 		ns.SelectionChanged()
 	end, ns)
-	if SmartNavigation and SmartNavigation.RegisterCallback then
-		SmartNavigation:RegisterCallback("SelectedButtonUpdated", ns.SelectionChanged, ns)
-	end
+	SmartNavigation:RegisterCallback("SelectedButtonUpdated", ns.SelectionChanged, ns)
 	-- An opened bag may hand its item buttons to other slots (ContainerFrame.lua, UpdateItemSlots), so its items are read
 	-- again. Contents changes come by event. No Blizzard bag method is hooked: a hook on a frame's own method taints the
 	-- combined bag's update, and the gamepad bindings made in it (seen on the Deck, build 71427).
@@ -332,8 +335,9 @@ function ns.InitMarks()
 		end
 		ns.RefreshMarks()
 		RunNextFrame(function()
-			if marksOn and not ns.BagsOpen() then
-				marksOn, takeover, markedBefore = false, false, false
+			-- The takeover ends on Core's own close handler, which puts the marks back as they were.
+			if marksOn and not takeover and not ns.BagsOpen() then
+				marksOn, markedBefore = false, false
 				ns.toolkit:Trace(ns.module, "marks off", "reason", "bags_closed")
 				ns.RefreshMarks()
 			end

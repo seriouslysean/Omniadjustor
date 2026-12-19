@@ -8,7 +8,7 @@ ignore = { "21./self", "212" }
 read_globals = {
 	"ALT_KEY_TEXT", "C_Spell", "CTRL_KEY_TEXT", "GameTooltip", "GAMEPAD_MODIFIER_TOGGLE", "hooksecurefunc", "IsAltKeyDown", "IsControlKeyDown",
 	"C_AddOns", "C_Container", "C_Item", "C_SkillInfo", "C_SpellBook", "bit", "ClearOverrideBindings",
-	"GamepadBagBar", "KEYRING_CONTAINER", "NUM_TOTAL_EQUIPPED_BAG_SLOTS",
+	"GamepadBagBar", "KEYRING_CONTAINER", "NUM_TOTAL_BAG_FRAMES",
 	"CreateFrame", "debugprofilestop", "Enum", "EventRegistry", "EventUtil", "GetBindingKey",
 	"GetBuildInfo", "InCombatLockdown", "ContainerFrameCombinedBags", "ContainerFrameContainer",
 	"DISABLED_FONT_COLOR", "ITEM_QUALITY_COLORS", "LibStub", "RAID_CLASS_COLORS", "RegisterStateDriver", "ROLL_DISENCHANT", "RunNextFrame", "SetOverrideBindingClick",

@@ -223,7 +223,8 @@ describe("pad keys", function()
 			ClearOverrideBindings = function() called[#called + 1] = "ClearOverrideBindings" end,
 			InputUtil = { IsGamepadUIEnabled = function() return true end },
 			InCombatLockdown = function() return false end,
-			SmartNavigation = { SelectButton = function() end, GetCurrentButtonContext = function() return case.context end },
+			SmartNavigation = { SelectButton = function() end, RegisterCallback = function() end,
+				GetCurrentButtonContext = function() return case.context end },
 			ContainerFrameCombinedBags = { gamepadFooter = footer, IsShown = function() return not case.closed end },
 			-- The client's hook on a method: the method first, then the hook. A global function's hook is not modeled.
 			hooksecurefunc = function(target, method, hook)
@@ -463,13 +464,13 @@ describe("takeover look", function()
 		-- The gamepad bags' own button for the backpack, laid among the items.
 		local bagButton = item(0)
 		rawset(_G, "KEYRING_CONTAINER", -2)
-		rawset(_G, "NUM_TOTAL_EQUIPPED_BAG_SLOTS", 5)
+		rawset(_G, "NUM_TOTAL_BAG_FRAMES", 5)
 		rawset(_G, "GamepadBagBar", { GetBagButton = function(_, bag) if bag == 0 then return bagButton end end })
 		ns.TargetSlot = function() end
 		-- The stand-in color answers what the marks read from a real one.
 		local action = { type = "spell", value = 1, color = { GetRGB = function() return 1, 1, 1 end } }
 		ns.ActionFor = function(_, slot) return slot == 1 and action or nil end
-		if takeover then ns.SetTakeover(true) else ns.ToggleMarks() end
+		if takeover then ns.MarkTakeover(true) else ns.ToggleMarks() end
 		-- The covers are made on first use, so the stand-in stays until the marks are drawn.
 		rawset(_G, "CreateFrame", real)
 		local dimmed = {}
@@ -569,7 +570,7 @@ describe("marks after a bag rebuild", function()
 			EnumerateValidItems = function() return ipairs({ button }) end })
 		rawset(_G, "ContainerFrameContainer", { ContainerFrames = {} })
 		rawset(_G, "KEYRING_CONTAINER", -2)
-		rawset(_G, "NUM_TOTAL_EQUIPPED_BAG_SLOTS", 5)
+		rawset(_G, "NUM_TOTAL_BAG_FRAMES", 5)
 		rawset(_G, "GamepadBagBar", { GetBagButton = function() return { isCollapsed = collapsed } end })
 		ns.TargetSlot = function() end
 		local action = { type = "spell", value = 1, color = { GetRGB = function() return 1, 1, 1 end } }
