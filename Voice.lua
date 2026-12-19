@@ -8,5 +8,5 @@ local L = ns.L
 ns.voice = {
 	-- The first time the takeover starts, said once. The noise is the Servo robot's (creature 2922, broadcast text 899).
 	takeover = { noise = L["clicks and whirs"],
-		report = L["Servo-balancers tuned! Augmenting visual acuity of usable items!"] },
+		report = L["Servo-balancers tuned! Augmenting visual acuity of usable items! Preparing optimal tool routines!"] },
 }

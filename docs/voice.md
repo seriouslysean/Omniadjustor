@@ -1,6 +1,6 @@
 # Voice
 
-The Omniadjustor is a multi-tool. It finds the right tool for each item and puts it in the player's hand.
+The Omniadjustor is a multi-tool that augments the player. It finds the right tool for each item and makes the choice easy.
 
 Voiced lines show the Omniadjustor at work. Each opens "Boltgrip's Omniadjustor", then a noise, then a report.
 
@@ -8,7 +8,7 @@ Voiced lines show the Omniadjustor at work. Each opens "Boltgrip's Omniadjustor"
 
 Every line lives in `Voice.lua`, keyed in `Locales/enUS.lua`.
 
-- "Boltgrip's Omniadjustor clicks and whirs. Servo-balancers tuned! Augmenting visual acuity of usable items!": the first time the takeover starts.
+- "Boltgrip's Omniadjustor clicks and whirs. Servo-balancers tuned! Augmenting visual acuity of usable items! Preparing optimal tool routines!": the first time the takeover starts.
 
 ## Rules
 
