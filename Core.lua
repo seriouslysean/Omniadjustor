@@ -155,21 +155,27 @@ clicker:SetScript("OnLeave", function(self)
 		ns.SelectionChanged()
 	end
 	if not InCombatLockdown() then
-		self:Hide()
-		self.bag, self.slot, self.itemButton, self.action = nil, nil, nil, nil
+		ns.HideClicker()
 	end
 end)
 
--- Over the item under the mouse during the takeover, if that item is valid; hidden otherwise.
+-- A hidden protected frame is also let go of the item button it lay over (toolkit decision 0083).
+function ns.HideClicker()
+	clicker:Hide()
+	clicker:ClearAllPoints()
+	clicker.bag, clicker.slot, clicker.itemButton, clicker.action = nil, nil, nil, nil
+end
+
+-- Over the item under the mouse during the takeover, if that item is valid; hidden otherwise. A controller acts with A,
+-- and the gamepad cursor sends the bags' enter events too, so the clicker is the mouse's alone.
 function ns.PlaceClicker(itemButton)
 	if InCombatLockdown() then
 		return
 	end
-	local action = ns.TakeoverOn() and itemButton and itemButton:IsVisible()
+	local action = ns.TakeoverOn() and not toolkit.IsGamepadUI() and itemButton and itemButton:IsVisible()
 		and ns.ActionFor(itemButton:GetBagID(), itemButton:GetID())
 	if not action or action.greyed then
-		clicker:Hide()
-		clicker.bag, clicker.slot, clicker.itemButton, clicker.action = nil, nil, nil, nil
+		ns.HideClicker()
 		return
 	end
 	clicker.bag, clicker.slot, clicker.itemButton, clicker.action = itemButton:GetBagID(), itemButton:GetID(), itemButton, action
@@ -255,7 +261,9 @@ owner:SetAttribute("_retake", ([[
 ]]):format(ns.TAKEOVER_KEY, ns.MARKS_BUTTON_NAME, ns.CAST_KEY, ns.BUTTON_NAME))
 owner:SetAttribute("_onstate-fight", [[
 	if newstate == "combat" then
-		self:GetFrameRef("clicker"):Hide()
+		local clicker = self:GetFrameRef("clicker")
+		clicker:Hide()
+		clicker:ClearAllPoints()
 	end
 	self:RunAttribute("_apply", self:GetAttribute("state-pad"))
 ]])

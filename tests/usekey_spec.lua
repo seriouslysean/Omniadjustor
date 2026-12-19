@@ -597,3 +597,21 @@ describe("marks after a bag rebuild", function()
 		assert.is_false(glowing())
 	end)
 end)
+
+-- The gamepad cursor sends the bags' enter events, so the mouse's clicker lay over the controller's item and stayed there.
+describe("clicker", function()
+	for _, case in ipairs({ { "lies over a valid item for the mouse", false, true },
+		{ "stays hidden on a controller", true, false } }) do
+		it(case[1], function()
+			local ns = load()
+			local shown = false
+			ns.clicker.Show = function() shown = true end
+			ns.clicker.Hide = function() shown = false end
+			ns.TakeoverOn = function() return true end
+			ns.toolkit.IsGamepadUI = function() return case[2] end
+			ns.ActionFor = function() return { type = "spell", value = 1 } end
+			ns.PlaceClicker(item(1))
+			assert.equals(case[3], shown)
+		end)
+	end
+end)
