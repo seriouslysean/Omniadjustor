@@ -23,13 +23,8 @@ _G["BINDING_NAME_" .. ns.MARKS_BINDING] = L["Show Usable Items"]
 -- The controller takeover: a right stick press with the bags open starts or ends it, and A acts on the selected item while
 -- it lasts. The gamepad bags bind neither stick press, and the right stick only scrolls lists (ContainerFrame.lua,
 -- ContainerFrameCombinedBagsMixin:SetupGamepad; SmartNavigation.lua, rightStickScrollBindings).
--- Blizzard's GAMEPAD_STICK_RIGHT_PRESS and GAMEPAD_FACE_BOTTOM (GamepadConstants.lua). The kit's stand-in client has
--- neither, so the values are written out.
-ns.TAKEOVER_KEY = "PADRSTICK"
-ns.CAST_KEY = "PAD1"
--- X and Y, Blizzard's GAMEPAD_FACE_LEFT and GAMEPAD_FACE_TOP: Use, Sell and More Actions on an item, collapse and
--- Manage Bag on a bag button. The takeover takes them, so a dimmed slot answers no button.
-ns.BLOCKED_KEYS = { "PAD3", "PAD4" }
+-- X and Y give Use, Sell and More Actions on an item, and collapse and Manage Bag on a bag button. The takeover takes
+-- them, so a dimmed slot answers no button.
 -- The mouse button names the right stick, X and Y click the marks button with.
 local TAKEOVER_CLICK, BLOCKED_CLICK = "Takeover", "Blocked"
 
@@ -252,8 +247,8 @@ local BIND = ([[
 		self:SetBindingClick(true, %q, %q, %q)
 		self:SetBindingClick(true, %q, %q, %q)
 	end
-]]):format(ns.TAKEOVER_KEY, ns.MARKS_BUTTON_NAME, TAKEOVER_CLICK, ns.CAST_KEY, ns.BUTTON_NAME,
-	ns.BLOCKED_KEYS[1], ns.MARKS_BUTTON_NAME, BLOCKED_CLICK, ns.BLOCKED_KEYS[2], ns.MARKS_BUTTON_NAME, BLOCKED_CLICK)
+]]):format(GAMEPAD_STICK_RIGHT_PRESS, ns.MARKS_BUTTON_NAME, TAKEOVER_CLICK, GAMEPAD_FACE_BOTTOM, ns.BUTTON_NAME,
+	GAMEPAD_FACE_LEFT, ns.MARKS_BUTTON_NAME, BLOCKED_CLICK, GAMEPAD_FACE_TOP, ns.MARKS_BUTTON_NAME, BLOCKED_CLICK)
 owner:SetAttribute("_apply", [[
 	local pad = ...
 	self:ClearBindings()
