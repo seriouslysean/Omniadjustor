@@ -36,6 +36,10 @@ local dimmers = setmetatable({}, { __mode = "k" })
 local DIM_ALPHA = 0.8
 -- The item button that glows in full: the hovered or selected one.
 local selected
+-- Blizzard lights a bag's items as the cursor rests on the bag's button (ContainerFrame.lua,
+-- SetItemsMatchingBagHighlighted), larger than the slot and drawn over the dim and the glow. The takeover hides it on
+-- each item it paints, and shows each again as it ends, whether the marks stay on or the bags have closed.
+local hiddenHighlights = setmetatable({}, { __mode = "k" })
 
 -- Blizzard's bag queries (IsAnyBagOpen, ContainerFrameUtil_EnumerateContainerFrames, ContainerFrameUtil_GetItemButtonAndContainer)
 -- build one list of bag frames on first use (ContainerFrame.lua, InitializeEnumerateContainerFrames), and the gamepad UI
@@ -129,10 +133,9 @@ end
 
 local function DimButton(itemButton, action)
 	local dim = takeover and ItemShown(itemButton) and (not action or action.greyed)
-	-- Blizzard lights a bag's items as the cursor rests on the bag's button (ContainerFrame.lua,
-	-- SetItemsMatchingBagHighlighted), larger than the slot and drawn over the dim and the glow. The takeover hides it.
-	if itemButton.BagIndicator then
-		itemButton.BagIndicator:SetAlpha(takeover and 0 or 1)
+	if takeover and itemButton.BagIndicator then
+		itemButton.BagIndicator:SetAlpha(0)
+		hiddenHighlights[itemButton] = true
 	end
 	if not dim then
 		if dimmers[itemButton] then
@@ -286,6 +289,10 @@ function ns.MarkTakeover(on)
 		markedBefore, takeover, marksOn = marksOn, true, true
 	else
 		takeover, marksOn = false, markedBefore and ns.BagsOpen()
+		for itemButton in pairs(hiddenHighlights) do
+			itemButton.BagIndicator:SetAlpha(1)
+		end
+		wipe(hiddenHighlights)
 	end
 	wipe(actions)
 	ns.RefreshMarks()

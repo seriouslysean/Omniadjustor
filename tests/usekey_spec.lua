@@ -521,7 +521,7 @@ insulate("takeover look", function()
 			-- rawget: a stand-in frame answers any unset name with a stub.
 			if rawget(frame, "mouse") and frame:IsShown() then dimmed[frame.target] = true end
 		end
-		return dimmed, valid, invalid, bagButton
+		return dimmed, valid, invalid, bagButton, ns
 	end
 	-- Fails if the takeover leaves an invalid item clickable, or covers a valid one.
 	it("dims and disables only the invalid item", function()
@@ -540,11 +540,19 @@ insulate("takeover look", function()
 		assert.equals(0, invalid.BagIndicator.alpha)
 		assert.equals(0, valid.BagIndicator.alpha)
 	end)
+	-- The highlight stayed hidden after a takeover the marks key had not started, until a reload.
+	it("shows Blizzard's bag highlight again as the takeover ends", function()
+		local _, valid, invalid, _, ns = looks(true)
+		ns.MarkTakeover(false)
+		assert.equals(1, invalid.BagIndicator.alpha)
+		assert.equals(1, valid.BagIndicator.alpha)
+	end)
 	-- Fails if the marks key alone starts dimming items.
 	it("the marks key alone dims nothing", function()
 		local dimmed, valid = looks(false)
 		assert.is_nil(next(dimmed))
-		assert.equals(1, valid.BagIndicator.alpha)
+		-- Fails if the marks key alone touches Blizzard's bag highlight.
+		assert.is_nil(valid.BagIndicator.alpha)
 	end)
 end)
 
