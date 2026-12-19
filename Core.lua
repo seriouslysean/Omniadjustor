@@ -89,6 +89,13 @@ button:SetScript("PreClick", function(self, _, down)
 end)
 button:SetScript("PostClick", PostClick)
 
+-- The marks key needs no secure action: showing marks is plain UI.
+local marksButton = CreateFrame("Button", ns.MARKS_BUTTON_NAME, UIParent)
+marksButton:RegisterForClicks("AnyDown")
+marksButton:SetScript("OnClick", function()
+	ns.ToggleMarks()
+end)
+
 -- The takeover: with the bags open, the bags work for Omniadjustor. Valid items keep their colored marks, every other slot
 -- is dimmed and takes no click, and a left click on a valid item acts on it. Keyboard and mouse enter it by holding Alt,
 -- or, with Press to Toggle checked, by pressing Ctrl and Alt together; it stays on through each action and ends as the

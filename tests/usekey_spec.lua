@@ -241,6 +241,27 @@ describe("stick presses", function()
 	end
 end)
 
+-- The marks binding clicked a button that no longer existed, so the marks key did nothing on any device.
+describe("marks key", function()
+	it("clicks a button that toggles the marks", function()
+		local real, named = CreateFrame, {}
+		rawset(_G, "CreateFrame", function(kind, name, ...)
+			local frame = real(kind, name, ...)
+			if name then named[name] = frame end
+			return frame
+		end)
+		local ns = load()
+		rawset(_G, "CreateFrame", real)
+		local toggled = 0
+		ns.ToggleMarks = function() toggled = toggled + 1 end
+		-- The stand-in client keeps no globals for named frames, so the name the binding clicks is looked up here.
+		local marks = named[ns.MARKS_BUTTON_NAME]
+		assert.is_truthy(marks)
+		marks:GetScript("OnClick")(marks, "LeftButton", true)
+		assert.equals(1, toggled)
+	end)
+end)
+
 -- Blizzard's IsAnyBagOpen builds its bag frame list on first use. Built first from addon code at login, the list was
 -- tainted and the gamepad UI's next press was blocked.
 describe("login", function()
