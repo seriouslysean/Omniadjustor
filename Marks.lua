@@ -36,8 +36,6 @@ local dimmers = setmetatable({}, { __mode = "k" })
 local DIM_ALPHA = 0.8
 -- The item button that glows in full: the hovered or selected one.
 local selected
--- The bag whose button the gamepad cursor rests on during the takeover, so its lit items are covered in full.
-local highlightedBag
 
 -- Blizzard's bag queries (IsAnyBagOpen, ContainerFrameUtil_EnumerateContainerFrames, ContainerFrameUtil_GetItemButtonAndContainer)
 -- build one list of bag frames on first use (ContainerFrame.lua, InitializeEnumerateContainerFrames), and the gamepad UI
@@ -123,8 +121,7 @@ local function Dimmer(itemButton)
 		dimmer:EnableMouse(true)
 		local shade = dimmer:CreateTexture(nil, "OVERLAY")
 		shade:SetAllPoints()
-		shade:SetColorTexture(0, 0, 0, 1)
-		dimmer.shade = shade
+		shade:SetColorTexture(0, 0, 0, DIM_ALPHA)
 		dimmers[itemButton] = dimmer
 	end
 	return dimmer
@@ -132,6 +129,11 @@ end
 
 local function DimButton(itemButton, action)
 	local dim = takeover and ItemShown(itemButton) and (not action or action.greyed)
+	-- Blizzard lights a bag's items as the cursor rests on the bag's button (ContainerFrame.lua,
+	-- SetItemsMatchingBagHighlighted), larger than the slot and drawn over the dim's edges. A dimmed item hides it.
+	if itemButton.BagIndicator then
+		itemButton.BagIndicator:SetAlpha(dim and 0 or 1)
+	end
 	if not dim then
 		if dimmers[itemButton] then
 			dimmers[itemButton]:Hide()
@@ -139,11 +141,6 @@ local function DimButton(itemButton, action)
 		return
 	end
 	local dimmer = Dimmer(itemButton)
-	-- Blizzard lights a bag's items as the cursor rests on the bag's button (ContainerFrame.lua,
-	-- SetItemsMatchingBagHighlighted), larger than the slot and bright enough to show through the dim. Those items are
-	-- covered in full while it lasts.
-	local lit = itemButton.buttonContext == ns.ITEM_CONTEXT and itemButton:GetBagID() == highlightedBag
-	dimmer.shade:SetAlpha(lit and 1 or DIM_ALPHA)
 	dimmer:SetFrameStrata(ns.ABOVE_BAGS)
 	dimmer:SetFrameLevel(itemButton:GetFrameLevel() + OVERLAY_LEVELS)
 	dimmer:Show()
@@ -227,29 +224,10 @@ function ns.RefreshMarks()
 	--@end-debug@
 end
 
--- The bag whose own button the gamepad cursor is on, during the takeover.
-local function CursorBag()
-	local button = takeover and ns.toolkit.IsGamepadUI() and SmartNavigation:GetCurrentButton()
-	if button and not button:IsForbidden() and button.buttonContext ~= ns.ITEM_CONTEXT and button.GetBagID then
-		return button:GetBagID()
-	end
-end
-
--- A cursor move changes only which item glows in full, the old one and the new one, and which bag's items are lit.
+-- A cursor move changes only which item glows in full: the old one and the new one.
 function ns.SelectionChanged()
 	if not marksOn then
 		return
-	end
-	local bag = CursorBag()
-	if bag ~= highlightedBag then
-		highlightedBag = bag
-		for _, frame in ipairs(ns.ShownBagFrames()) do
-			for _, itemButton in frame:EnumerateValidItems() do
-				if dimmers[itemButton] and dimmers[itemButton]:IsShown() then
-					DimButton(itemButton, CachedAction(itemButton))
-				end
-			end
-		end
 	end
 	local _, _, now = ns.TargetSlot()
 	if now ~= selected then

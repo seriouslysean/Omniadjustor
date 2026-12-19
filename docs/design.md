@@ -21,7 +21,7 @@ Waiting for item data uses `GET_ITEM_INFO_RECEIVED`, as Blizzard's own item butt
   - A switch of interface style ends the takeover, since each style starts and ends it its own way. Spec: "ends the takeover".
   - The mouse's secure clicker is placed only in keyboard and mouse style: the gamepad cursor sends the bags' enter events too. Spec: "stays hidden on a controller".
   - The bag frame's portrait button, with Blizzard's cleanup and bag settings, stays Blizzard's in the takeover and is never dimmed. Spec: "leave the bag frame's portrait to Blizzard in the takeover".
-  - Blizzard lights a bag's items while the cursor rests on its button (`SetItemsMatchingBagHighlighted`), brighter than the dim. Those items are covered in full while it lasts. Spec: "covers a lit bag's items in full".
+  - Blizzard lights a bag's items while the cursor rests on its button (`SetItemsMatchingBagHighlighted`, the item's `BagIndicator`), larger than the slot. A dimmed item sets that texture's alpha to 0, and back to 1 when undimmed. Blizzard only shows and hides it, so the alpha is ours alone. Spec: "hides Blizzard's bag highlight on a dimmed item".
   - Blizzard's footer still shows its own prompts for A, X and Y during the takeover. Its buttons are Blizzard's and stay unchanged.
   - The bags' own bag buttons, laid among the items (`GamepadBagBar:GetBagButton`), dim with the other slots. Spec: "dims the bags' own buttons".
   - A collapsed bag stays collapsed. Expanding it would mean writing Blizzard's `isCollapsed` and rebuilding the frame (`cairn:fm1fk`).
