@@ -291,7 +291,8 @@ end)
 -- The takeover: with the bags open, keyboard and mouse enter it by holding Alt (or, with Press to Toggle, by pressing
 -- Ctrl and Alt together), and a left click on a valid item acts on it.
 local function item(slot)
-	return { IsVisible = function() return true end, GetBagID = function() return 0 end, GetID = function() return slot end,
+	return { buttonContext = "ButtonContext_ContainerFrameItemButton", IsForbidden = function() return false end,
+		IsVisible = function() return true end, GetBagID = function() return 0 end, GetID = function() return slot end,
 		GetFrameStrata = function() return "MEDIUM" end, GetFrameLevel = function() return 1 end,
 		GetSize = function() return 37, 37 end }
 end
@@ -468,4 +469,31 @@ describe("takeover look", function()
 		local dimmed = looks(false)
 		assert.is_nil(next(dimmed))
 	end)
+end)
+
+-- The trade window's buttons are forbidden to addons, and a bag button has a bag but no slot: neither is a target.
+describe("target slot", function()
+	for _, case in ipairs({
+		{ "is the gamepad cursor's bag item", {}, 3 },
+		{ "is nothing on a forbidden button", { IsForbidden = function() error("forbidden button read") end,
+			forbidden = true }, nil },
+		{ "is nothing on a bag button", { buttonContext = "ButtonContext_OpenBagDropdownSettings" }, nil },
+	}) do
+		it(case[1], function()
+			local ns = load()
+			local button = item(3)
+			for key, value in pairs(case[2]) do button[key] = value end
+			if case[2].forbidden then
+				-- Any method but IsForbidden raises on a forbidden button.
+				button.IsForbidden = function() return true end
+				button.IsVisible = function() error("forbidden button read") end
+				button.GetBagID = button.IsVisible
+			end
+			ns.toolkit.IsGamepadUI = function() return true end
+			rawset(_G, "SmartNavigation", { GetCurrentButton = function() return button end })
+			local _, slot = ns.TargetSlot()
+			rawset(_G, "SmartNavigation", nil)
+			assert.equals(case[3], slot)
+		end)
+	end
 end)

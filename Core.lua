@@ -26,20 +26,16 @@ _G["BINDING_NAME_" .. ns.MARKS_BINDING] = L["Show Usable Items"]
 ns.TAKEOVER_KEY = "PADRSTICK"
 ns.CAST_KEY = "PAD1"
 
+-- Blizzard's own mark on a bag item button, the one its gamepad footer reads (ContainerFrame.xml, buttonContext). Bag
+-- buttons, the bag bar's included, carry another.
+ns.ITEM_CONTEXT = "ButtonContext_ContainerFrameItemButton"
+
 -- The bag slot the player means: the gamepad cursor's item, else the item under the mouse.
 function ns.TargetSlot()
 	local button = toolkit.IsGamepadUI() and SmartNavigation and SmartNavigation:GetCurrentButton() or ns.hovered
-	-- The gamepad cursor also lands on bag bar buttons, which have GetBagID but no slot: only a button the
-	-- bags themselves hold for that bag and slot counts.
-	if button and button.GetBagID and button:IsVisible() then
-		local bag, slot = button:GetBagID(), button:GetID()
-		for _, frame in ipairs(ns.ShownBagFrames()) do
-			for _, itemButton in frame:EnumerateValidItems() do
-				if itemButton == button then
-					return bag, slot, button
-				end
-			end
-		end
+	-- The cursor can land on a button the game forbids to addons, as in the trade window: any other method on one raises.
+	if button and not button:IsForbidden() and button.buttonContext == ns.ITEM_CONTEXT and button:IsVisible() then
+		return button:GetBagID(), button:GetID(), button
 	end
 end
 
