@@ -4,7 +4,10 @@ Rules and choices, each with its test or source. What the game does in general: 
 
 ## Departs from Blizzard
 
-None. Waiting for item data uses `GET_ITEM_INFO_RECEIVED`, as Blizzard's own item buttons, merchant and trade frames do (`ItemButtonTemplate.lua`, `MerchantFrame.lua`, `TradeFrame.lua`). `Item:ContinueOnItemLoad` also calls back on a failed load, and reading again would ask again in a loop.
+- A, during the controller takeover. Blizzard's bags give A to pick-up through their footer (`PromptedBindingFooter.lua`), and Omniadjustor binds A over it at the same priority, taken back after each footer refresh. A footer prompt or binding group of ours would write Blizzard's tables (kit game.md, D5). Approved with the takeover design (`cairn:yj29s`). Seen on the Deck: A clicks our button during the takeover and Blizzard's after it.
+- Open bags are read from the frames (`ContainerFrameCombinedBags:IsShown`, `ContainerFrameContainer.ContainerFrames`), never through `IsAnyBagOpen` or `ContainerFrameUtil_*`. Those build Blizzard's shared bag frame list under the caller's taint, and the gamepad bindings made from it later block (kit game.md, D20, confirmed on the Deck). A return needs a Deck test that the query builds clean.
+
+Waiting for item data uses `GET_ITEM_INFO_RECEIVED`, as Blizzard's own item buttons, merchant and trade frames do (`ItemButtonTemplate.lua`, `MerchantFrame.lua`, `TradeFrame.lua`). `Item:ContinueOnItemLoad` also calls back on a failed load, and reading again would ask again in a loop.
 
 ## Keys
 
@@ -13,20 +16,22 @@ None. Waiting for item data uses `GET_ITEM_INFO_RECEIVED`, as Blizzard's own ite
 - Every cast is a player key press on a secure button (`SecureActionButtonTemplate`): PreClick sets `type`, the spell or item, and `target-bag`/`target-slot`, out of combat only, and PostClick clears them. A spell that waits for an item target then takes the slot (`SecureTemplates.lua`, `OnActionButtonClick`); `type = item` uses a key on a box the same way.
 - The button registers `AnyDown` and `AnyUp` so it follows the player's Cast on Key Down setting; only one of the two acts (`SecureActionButton_OnClick`), and the log's `press` line says which with `down`.
 - The takeover, on a controller: with the bags open, the right stick press starts and ends it, and A acts on the selected item while it lasts. The gamepad bags' footer binds A, B, X, Y, the shoulders and Back (`ContainerFrameCombinedBagsMixin:SetupGamepad`), and Y on an item is More Actions, Destroy among them. `FrameControlsManager` binds both triggers. The bags bind neither stick press. Outside the bags the right stick press is ping and the left is auto-run (`GamepadPersistentInputLegend.lua`), and the left stick is the one a player navigates with. Spec: "pad keys".
-  - The footer binds A again on every cursor move (`PromptedBindingFooter.lua`, Refresh on `SelectedButtonUpdated`), at the same priority. A hook on `SmartNavigation:SelectButton` binds A again after it. Seen on the Deck: A clicks our button during the takeover and Blizzard's after it.
-  - A is ours only on a bag item. On the bag bar's buttons A and Y stay Blizzard's. Spec: "leave A to Blizzard off a bag item".
+  - The footer binds A again on each cursor move, bag update and item click (`PromptedBindingFooter.lua`, Refresh; `ContainerFrameCombinedBagsMixin:Update`, `Gamepad_OnItemClicked`), at the same priority. A hook on the footer's `Refresh` takes the pad keys back after it. Spec: "are taken back after the bags' footer binds its own".
+  - The pad keys are ours only while the cursor is in the bags (`SmartNavigation:GetCurrentButtonContext`), and A only on a bag item. On the bag bar's buttons A and Y stay Blizzard's, and a window beside the bags keeps its own right stick press. Specs: "leave A to Blizzard off a bag item", "leave both to Blizzard outside the bags".
+  - A switch of interface style ends the takeover, since each style starts and ends it its own way. Spec: "ends the takeover".
+  - The mouse's secure clicker is placed only in keyboard and mouse style: the gamepad cursor sends the bags' enter events too. Spec: "stays hidden on a controller".
+  - Blizzard's footer still shows Select for A, and X and Y still act on a dimmed slot. Their buttons are Blizzard's and stay unchanged.
   - The bags' own bag buttons, laid among the items (`GamepadBagBar:GetBagButton`), dim with the other slots. Spec: "dims the bags' own buttons".
   - A collapsed bag stays collapsed. Expanding it would mean writing Blizzard's `isCollapsed` and rebuilding the frame (`cairn:fm1fk`).
-- The takeover, on keyboard and mouse: with a bag open and out of combat, holding Alt hands the bags to Omniadjustor. Valid items keep their colored marks; every other slot, grey items and empty slots included, is dimmed and takes no click; a left click on a valid item acts on it, and its tooltip ends with the action's name, the spell's or the key's own. Alt does nothing when no item in the open bags has an action, on any class. It stays through each action and ends as Alt is released, the bags close or a fight starts. Marks the marks key had on stay after it. Specs: "takeover", "takeover look".
+- The takeover, on keyboard and mouse: with a bag open and out of combat, holding Alt hands the bags to Omniadjustor. Valid items keep their colored marks; every other slot, grey items and empty slots included, is dimmed and takes no mouse click; a left click on a valid item acts on it, and its tooltip ends with the action's name, the spell's or the key's own. Alt does nothing when no item in the open bags has an action, on any class. It stays through each action and ends as Alt is released, the bags close or a fight starts. Marks the marks key had on stay after it. Specs: "takeover", "takeover look".
   - Press to Toggle (per character, off by default): Ctrl and Alt pressed together start and end it instead. The label and the hold default are Blizzard's own for its HUD Modifier (`GAMEPAD_MODIFIER_TOGGLE`, `Blizzard_SettingsDefinitions_Shared/Gamepad.lua`). Any key pressed with Ctrl and Alt held also switches it.
   - Alt, or Alt and a click, is the common way bag addons do this job. Blizzard binds nothing to Alt or Ctrl+Alt on a bag item: its click reads Shift and Ctrl only (`ContainerFrame.lua`, `OnModifiedClick`; `Bindings_Camelot.xml`, the `ModifiedClick` defaults), and Alt's `SELFCAST` and `SHOWITEMFLYOUT` belong to action buttons and the character frame.
   - A click on Blizzard's item button cannot cast for an addon, so our own secure button lies over the valid item under the mouse. The dimmed slots are covered by plain frames of ours that hold the mouse, never by changes to Blizzard's buttons. The state snippet below hides the secure button as a fight starts.
   - A click acts only on the slot our button's item button shows at that moment. A bag closed or redrawn under a held Alt leaves it casting nothing. Specs: "a click after the bag closes casts nothing", "a click after the button moves to another slot casts nothing".
-  - A bag redraw repaints only that bag's items. Blizzard redraws each changed bag in turn, so a full pass would run once per bag.
   - Not seen in game: the tooltip appearing as our button takes the mouse, a right click or drag on a valid item during the takeover (our button takes them, and does nothing), and the full glow staying on the item under our button.
 - The pad keys are priority override bindings owned by our own `SecureHandlerStateTemplate` frame, set only in its snippets. Addon code cannot clear them in combat; the frame's `[combat]` state snippet runs `self:ClearBindings()` (`RestrictedFrames.lua`), and `PLAYER_REGEN_ENABLED` sets them again.
 - Keys are applied again on `INPUT_DEVICE_INTERFACE_TRANSITION`: Blizzard's `InputUtil.lua` switches interface style without a reload, so a reload cannot be relied on.
-- The target is the gamepad cursor's item (`SmartNavigation:GetCurrentButton()`), else the item under the mouse, announced on `EventRegistry` as "ContainerFrameItemButton.EnterButton" and "ExitButton" (`ContainerFrameItemButtonMixin`). `GameTooltip:SetBagItem` is not used: an item button sets its tooltip again on every update. A bag bar button has a bag ID but no slot, so only a button the bags hold for that bag and slot counts.
+- The target is the gamepad cursor's item (`SmartNavigation:GetCurrentButton()`), else the item under the mouse, announced on `EventRegistry` as "ContainerFrameItemButton.EnterButton" and "ExitButton" (`ContainerFrameItemButtonMixin`). `GameTooltip:SetBagItem` is not used: an item button sets its tooltip again on every update. A bag item is known by the `buttonContext` Blizzard's footer reads (`ContainerFrame.xml`), after `IsForbidden`: the trade window's buttons are forbidden to addons. Specs: "target slot".
 
 ## Marks
 
@@ -35,8 +40,10 @@ None. Waiting for item data uses `GET_ITEM_INFO_RECEIVED`, as Blizzard's own ite
 - Our secure button registers left down and up. `SecureActionButton_OnClick` acts on the one `ActionButtonUseKeyDown` picks. Seen on the Mac, build 71427: a click starts Disenchant.
 - The overlays are our own frames, anchored to Blizzard's item buttons, never their children, so gamepad navigation never finds them.
 - Colors: the epic color for Disenchant, the rogue class color for Pick Lock and keys, the mage class color for Comprehend Scroll, the disabled grey for an item the game, the skill or the options refuse.
-- An item's action is cached per button until the bags, spells, skills, equipment sets or item locks change, read once per burst of events (`Coalesce`). A cursor move repaints only the old and new selection.
-- Container frames copy `ContainerFrameMixin` when made (`CreateFromMixins`), so a hook on the mixin misses them: each frame's `UpdateItems` is hooked once, when bags first open.
+- An item's action is cached per bag slot until the bags, spells, skills, equipment sets or item locks change, read once per burst of events (`Coalesce`). A rebuilt bag hands its buttons to other slots (`ContainerFrame_GenerateFrame`), so nothing is kept by button. Spec: "moves the glow with the slot".
+- A cursor move repaints only the old and new selection. A bag opened repaints every item. A collapsed or expanded bag has no event, so the marks repaint when the combined bag's `shownSlots` changes, asked after each footer refresh.
+- No Blizzard bag method is hooked. A hook on a container frame's own `UpdateItems` tainted the combined bag's gamepad bindings (Deck, build 71427).
+- A collapsed bag's item buttons stay shown but out of the layout (`UpdateItemLayout`), so they get no mark and start no takeover. Spec: "marks nothing in a collapsed bag".
 - `ContainerFrame.CloseBag` fires from each container frame's `OnHide`, also when another window hides the bags. Closing the last bag turns the marks off a frame later.
 - A level-up alone does not repaint the marks; the use key reads the item fresh on each press.
 
@@ -73,7 +80,6 @@ None. Waiting for item data uses `GET_ITEM_INFO_RECEIVED`, as Blizzard's own ite
 - Whether the overlays draw over the item and stay put as bag frames are raised.
 - Whether the state driver drops the pad keys at the first moment of a fight with the bags open, and `PLAYER_REGEN_ENABLED` brings them back.
 - Whether `hasLoot` is false on a locked box and true once picked.
-- Whether `IsAnyBagOpen()` is already false inside `ContainerFrame.CloseBag`.
 - Whether Disenchant, Pick Lock and Comprehend Scroll leave `SpellCanTargetItem()` true after the cast, and `CURRENT_SPELL_CAST_CHANGED`, which opens or closes bags on item targeting, leaves the cast alone.
 - Whether `UnitClassBase("player")` is readable while unit identity is restricted (documented `SecretWhenUnitIdentityRestricted`); it is read only for a character holding a class-bound key.
 - A blocked `SetPreferredGamepadInteractTarget` was blamed on this module on the Deck (2026-11-27 and 2026-11-28), also with the module off. The writer is not found; the comparison with the module off and on is the next Deck test.
