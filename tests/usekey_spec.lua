@@ -241,6 +241,32 @@ describe("stick presses", function()
 	end
 end)
 
+-- Blizzard's IsAnyBagOpen builds its bag frame list on first use. Built first from addon code at login, the list was
+-- tainted and the gamepad UI's next press was blocked.
+describe("login", function()
+	it("never asks Blizzard's bag functions whether a bag is open", function()
+		local ns, asked, kept = load(), {}, {}
+		ns.db = {}
+		for name, value in pairs({
+			IsAnyBagOpen = function() asked[#asked + 1] = "IsAnyBagOpen" end,
+			IsBagOpen = function() asked[#asked + 1] = "IsBagOpen" end,
+			ContainerFrameUtil_EnumerateContainerFrames = function() asked[#asked + 1] = "Enumerate" return ipairs({}) end,
+			ContainerFrameCombinedBags = { IsShown = function() return false end },
+			ContainerFrameContainer = { ContainerFrames = { { IsShown = function() return false end } } },
+			InputUtil = { IsGamepadUIEnabled = function() return true end },
+			InCombatLockdown = function() return false end,
+		}) do
+			kept[name] = rawget(_G, name) or false
+			rawset(_G, name, value)
+		end
+		client.Fire("PLAYER_LOGIN")
+		client.Fire("INPUT_DEVICE_INTERFACE_TRANSITION")
+		for name, value in pairs(kept) do rawset(_G, name, value or nil) end
+		-- Fails if the login path calls one of Blizzard's bag queries.
+		assert.same({}, asked)
+	end)
+end)
+
 -- The takeover: with the bags open, keyboard and mouse enter it by holding Alt (or, with Press to Toggle, by pressing
 -- Ctrl and Alt together), and a left click on a valid item acts on it.
 local function item(slot)
@@ -258,7 +284,8 @@ local function takeoverCase(case)
 	ns.clicker.Hide = function() shown = false end
 	ns.clicker.IsShown = function() return shown end
 	ns.RefreshMarks = function() end
-	rawset(_G, "IsAnyBagOpen", function() return case.bagsOpen ~= false end)
+	rawset(_G, "ContainerFrameCombinedBags", { IsShown = function() return case.bagsOpen ~= false end })
+	rawset(_G, "ContainerFrameContainer", { ContainerFrames = {} })
 	ns.toolkit.IsGamepadUI = function() return case.gamepad or false end
 	-- Slot 3 is the hovered item; slot 1 is another item in the same bag, with case.other's action.
 	ns.ActionFor = function(_, slot) if slot == 3 then return case.action end return case.other end
@@ -381,7 +408,8 @@ describe("takeover look", function()
 		end)
 		local ns = load()
 		local valid, invalid = item(1), item(2)
-		rawset(_G, "IsAnyBagOpen", function() return true end)
+		rawset(_G, "ContainerFrameCombinedBags", { IsShown = function() return true end })
+		rawset(_G, "ContainerFrameContainer", { ContainerFrames = {} })
 		rawset(_G, "ContainerFrameUtil_EnumerateContainerFrames", function()
 			local frame = { IsShown = function() return true end, EnumerateValidItems = function()
 				return ipairs({ valid, invalid })

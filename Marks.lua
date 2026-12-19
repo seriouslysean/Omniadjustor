@@ -37,8 +37,19 @@ local DIM_ALPHA = 0.8
 -- The item button that glows in full: the hovered or selected one.
 local selected
 
+-- Blizzard's IsAnyBagOpen builds its list of bag frames on first use (ContainerFrame.lua, InitializeEnumerateContainerFrames),
+-- and the gamepad UI empties that list as it starts. Built first from addon code, the list is tainted, and the gamepad
+-- bindings made from it later are too. The frames are read directly.
 function ns.BagsOpen()
-	return IsAnyBagOpen() and true or false
+	if ContainerFrameCombinedBags:IsShown() then
+		return true
+	end
+	for _, frame in ipairs(ContainerFrameContainer.ContainerFrames) do
+		if frame:IsShown() then
+			return true
+		end
+	end
+	return false
 end
 
 -- Blizzard's template ties its OnHide to a call that can restart the loop (ActionButtonSpellAlerts.xml), so the

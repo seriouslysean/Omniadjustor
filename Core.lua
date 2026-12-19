@@ -293,7 +293,6 @@ events = toolkit:EventFrame(ns.module, {
 		ns.InitMarks()
 		EventRegistry:RegisterCallback("ContainerFrame.OpenBag", Later, events)
 		EventRegistry:RegisterCallback("ContainerFrame.CloseBag", Later, events)
-		ApplyBindings()
 	end,
 	-- Leaving combat: Clear and the bindings may have been skipped, and the bags may have changed.
 	PLAYER_REGEN_ENABLED = function()
