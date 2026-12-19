@@ -252,8 +252,9 @@ describe("pad keys", function()
 		{ "give the right stick to the takeover on a bag item", context = ITEM, pad = "bags" },
 		{ "add A while the takeover lasts", context = ITEM, takeover = true, pad = "takeover" },
 		{ "are let go as the bags close", context = ITEM, closed = true, pad = "none" },
-		-- A on a bag bar button is Blizzard's.
-		{ "leave A to Blizzard off a bag item", context = BAG, takeover = true, pad = "bags" },
+		-- X on a dimmed bag button collapsed the bag during the takeover.
+		{ "take every face button on a bag button in the takeover", context = BAG, takeover = true, pad = "takeover" },
+		{ "leave a bag button to Blizzard outside the takeover", context = BAG, pad = "bags" },
 		-- Another window beside the bags may bind the right stick press itself.
 		{ "leave both to Blizzard outside the bags", context = nil, takeover = true, pad = "none" },
 	}) do
@@ -286,6 +287,23 @@ describe("marks key", function()
 		assert.is_truthy(marks)
 		marks:GetScript("OnClick")(marks, "LeftButton", true)
 		assert.equals(1, toggled)
+	end)
+	-- X and Y click the same button in the takeover, and must do nothing.
+	it("does nothing for the takeover's blocked keys", function()
+		local real, named = CreateFrame, {}
+		rawset(_G, "CreateFrame", function(kind, name, ...)
+			local frame = real(kind, name, ...)
+			if name then named[name] = frame end
+			return frame
+		end)
+		local ns = load()
+		rawset(_G, "CreateFrame", real)
+		local toggled = 0
+		ns.ToggleMarks = function() toggled = toggled + 1 end
+		local marks = named[ns.MARKS_BUTTON_NAME]
+		marks:GetScript("OnClick")(marks, "Blocked", true)
+		assert.equals(0, toggled)
+		assert.is_false(ns.TakeoverOn())
 	end)
 end)
 

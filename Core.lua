@@ -27,8 +27,11 @@ _G["BINDING_NAME_" .. ns.MARKS_BINDING] = L["Show Usable Items"]
 -- neither, so the values are written out.
 ns.TAKEOVER_KEY = "PADRSTICK"
 ns.CAST_KEY = "PAD1"
--- The mouse button name the right stick clicks the marks button with.
-local TAKEOVER_CLICK = "Takeover"
+-- X and Y, Blizzard's GAMEPAD_FACE_LEFT and GAMEPAD_FACE_TOP: Use, Sell and More Actions on an item, collapse and
+-- Manage Bag on a bag button. The takeover takes them, so a dimmed slot answers no button.
+ns.BLOCKED_KEYS = { "PAD3", "PAD4" }
+-- The mouse button names the right stick, X and Y click the marks button with.
+local TAKEOVER_CLICK, BLOCKED_CLICK = "Takeover", "Blocked"
 
 -- Blizzard's own mark on a bag item button, the one its gamepad footer reads (ContainerFrame.xml, buttonContext). Bag
 -- buttons, the bag bar's included, carry the other.
@@ -105,7 +108,7 @@ marksButton:RegisterForClicks("AnyDown")
 marksButton:SetScript("OnClick", function(_, mouseButton)
 	if mouseButton == TAKEOVER_CLICK then
 		SetTakeover(not ns.TakeoverOn())
-	else
+	elseif mouseButton ~= BLOCKED_CLICK then
 		ns.ToggleMarks()
 	end
 end)
@@ -238,33 +241,36 @@ end
 -- CallRestrictedClosure). A fight drops the pad keys as it starts, and its end puts back the ones set before it.
 local owner = CreateFrame("Frame", nil, UIParent, "SecureHandlerStateTemplate")
 owner:SetFrameRef("clicker", clicker)
-owner:SetAttribute("_apply", ([[
-	local pad = ...
-	self:ClearBindings()
-	if self:GetAttribute("state-fight") == "combat" then
-		return
-	end
-	if pad == "bags" or pad == "takeover" then
-		self:SetBindingClick(true, %q, %q, %q)
-	end
-	if pad == "takeover" then
-		self:SetBindingClick(true, %q, %q)
-	end
-]]):format(ns.TAKEOVER_KEY, ns.MARKS_BUTTON_NAME, TAKEOVER_CLICK, ns.CAST_KEY, ns.BUTTON_NAME))
-owner:SetAttribute("_onstate-pad", [[
-	self:RunAttribute("_apply", newstate)
-]])
--- The same keys again without clearing them first, after Blizzard's footer has bound its own.
-owner:SetAttribute("_retake", ([[
-	local pad = self:GetAttribute("state-pad")
-	if self:GetAttribute("state-fight") == "combat" or pad == "none" then
+-- The keys for a pad state: the right stick in the bags, and in the takeover A for the use button and X and Y for nothing.
+local BIND = ([[
+	if pad == "none" then
 		return
 	end
 	self:SetBindingClick(true, %q, %q, %q)
 	if pad == "takeover" then
 		self:SetBindingClick(true, %q, %q)
+		self:SetBindingClick(true, %q, %q, %q)
+		self:SetBindingClick(true, %q, %q, %q)
 	end
-]]):format(ns.TAKEOVER_KEY, ns.MARKS_BUTTON_NAME, TAKEOVER_CLICK, ns.CAST_KEY, ns.BUTTON_NAME))
+]]):format(ns.TAKEOVER_KEY, ns.MARKS_BUTTON_NAME, TAKEOVER_CLICK, ns.CAST_KEY, ns.BUTTON_NAME,
+	ns.BLOCKED_KEYS[1], ns.MARKS_BUTTON_NAME, BLOCKED_CLICK, ns.BLOCKED_KEYS[2], ns.MARKS_BUTTON_NAME, BLOCKED_CLICK)
+owner:SetAttribute("_apply", [[
+	local pad = ...
+	self:ClearBindings()
+	if self:GetAttribute("state-fight") == "combat" then
+		return
+	end
+]] .. BIND)
+owner:SetAttribute("_onstate-pad", [[
+	self:RunAttribute("_apply", newstate)
+]])
+-- The same keys again without clearing them first, after Blizzard's footer has bound its own.
+owner:SetAttribute("_retake", [[
+	local pad = self:GetAttribute("state-pad")
+	if self:GetAttribute("state-fight") == "combat" then
+		return
+	end
+]] .. BIND)
 owner:SetAttribute("_onstate-fight", [[
 	if newstate == "combat" then
 		local clicker = self:GetFrameRef("clicker")
@@ -278,8 +284,8 @@ RegisterStateDriver(owner, "fight", "[combat]combat;peace")
 -- Every bag open and close reapplies: log a line only when the pad keys change.
 local padState
 
--- Controller style with the cursor in the bags: the right stick, and A while the takeover lasts and the cursor is on a bag
--- item. Elsewhere, such as another window beside the bags, both stay Blizzard's. retake binds them again with no change:
+-- Controller style with the cursor in the bags: the right stick, and A, X and Y while the takeover lasts. Elsewhere, such
+-- as another window beside the bags, all stay Blizzard's. retake binds them again with no change:
 -- the bags' footer binds A again on each cursor move, bag update and item click (ContainerFrame.lua,
 -- ContainerFrameCombinedBagsMixin:Update and Gamepad_OnItemClicked; PromptedBindingFooter.lua, Refresh).
 function ApplyBindings(retake)
@@ -289,7 +295,7 @@ function ApplyBindings(retake)
 	local pad = "none"
 	local context = toolkit.IsGamepadUI() and SmartNavigation:GetCurrentButtonContext()
 	if (context == ns.ITEM_CONTEXT or context == BAG_CONTEXT) and ns.BagsOpen() then
-		pad = ns.TakeoverOn() and context == ns.ITEM_CONTEXT and "takeover" or "bags"
+		pad = ns.TakeoverOn() and "takeover" or "bags"
 	end
 	if pad ~= padState then
 		padState = pad
