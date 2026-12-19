@@ -1,5 +1,3 @@
--- GPL-3.0 with additional terms under section 7: README.md, "License".
-
 -- Marks on bag items: on every item the act key can use, the action bar's spell-proc glow
 -- (ActionButtonSpellAlertTemplate) in the action's color, full on the hovered or selected one. Shown only while the marks key has them on
 -- or the takeover runs, and the bags are open.

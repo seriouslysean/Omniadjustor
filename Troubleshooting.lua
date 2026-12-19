@@ -1,5 +1,3 @@
--- GPL-3.0 with additional terms under section 7: README.md, "License".
-
 -- Troubleshooting commands. Shipped in every build and listed in the chat help, not on the settings page.
 local addonName, ns = ...
 local L = ns.L

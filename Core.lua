@@ -1,5 +1,3 @@
--- GPL-3.0 with additional terms under section 7: README.md, "License".
-
 -- Two keys for the bags: one shows every item a profession or class spell can act on, the other acts
 -- on the selected item. Acting is a secure button pressed by the player's key, set up before each press.
 local addonName, ns = ...

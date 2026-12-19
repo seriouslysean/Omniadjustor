@@ -21,8 +21,6 @@ On a keyboard, bind both keys under Settings → AddOns → Jig Boltgrip's Toolk
 
 ## Bugs, Suggestions?
 
-Found a weird bug, or just want to contribute? A log is saved while you play that contains information on the items that can help!
+[Open an issue on GitHub](https://github.com/seriouslysean/Omniadjustor/issues) and attach your log.
 
 `_forever_\WTF\Account\<account>\SavedVariables\Omniadjustor.lua`
-
-Send it through GitHub by [opening an issue](https://github.com/seriouslysean/Omniadjustor/issues), thanks!

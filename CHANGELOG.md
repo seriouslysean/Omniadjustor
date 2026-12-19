@@ -6,10 +6,13 @@ First beta.
 
 ### Added
 
-- A key that marks every item in your bags you can disenchant, unlock or read.
-- A key that uses the right spell or lockbox key on the marked item you have selected.
-- On a controller, press the right stick with your bags open to dim everything Omniadjustor can't act on.
-- Press A on a glowing item to act on it.
-- Grey marks on items your skill, your options or the game refuse.
-- Options for each character to disenchant epics and item sets, both off. Legendaries and equipment set items are never touched.
-- Logs data while you play that can be sent with any bug reports to help fix any issues.
+- Mark every item in your bags you can disenchant, unlock or read with the marks key
+- Use the right spell or lockbox key on the marked item you have selected with the use key
+- Press the right stick with your bags open on a controller to dim everything Omniadjustor can't act on
+- Press A on a glowing item to act on it
+- See the action's icon and name in a glowing item's tooltip while the rest is dimmed
+- See the action's icon on each mark while Blizzard's colorblind mode is on
+- See grey marks on items your skill, your options or the game refuse
+- Choose for each character whether to disenchant epics and item sets, both off
+- Never disenchant legendaries or touch equipment set items
+- Keep a log while you play to attach to a bug report
