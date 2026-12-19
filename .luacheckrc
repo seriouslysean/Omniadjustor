@@ -8,7 +8,7 @@ ignore = { "21./self", "212" }
 read_globals = {
 	"ALT_KEY_TEXT", "C_Spell", "CTRL_KEY_TEXT", "GameTooltip", "GAMEPAD_FACE_BOTTOM", "GAMEPAD_FACE_LEFT", "GAMEPAD_FACE_TOP",
 	"GAMEPAD_MODIFIER_TOGGLE", "GAMEPAD_STICK_RIGHT_PRESS", "GameTooltip_AddColoredLine", "CreateSimpleTextureMarkup",
-	"TooltipDataProcessor", "hooksecurefunc", "IsAltKeyDown", "IsControlKeyDown",
+	"TooltipDataProcessor", "C_CVar", "hooksecurefunc", "IsAltKeyDown", "IsControlKeyDown",
 	"C_AddOns", "C_Container", "C_Item", "C_SkillInfo", "C_SpellBook", "bit", "ClearOverrideBindings",
 	"GamepadBagBar", "KEYRING_CONTAINER", "NUM_TOTAL_BAG_FRAMES",
 	"CreateFrame", "debugprofilestop", "Enum", "EventRegistry", "EventUtil", "GetBindingKey",

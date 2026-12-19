@@ -134,3 +134,15 @@ function ns.ActionFor(bag, slot)
 	end
 	return ns.TestAction(bag, slot, reason)
 end
+
+-- What the use key does on an item, by the game's own name and icon: the spell, or the key used on the box. Nothing for
+-- a grey mark, which names no action, or a Test Marks stand-in, which has no spell.
+function ns.ActionLabel(action)
+	if not action or action.greyed or action.test then
+		return
+	end
+	if action.itemID then
+		return C_Item.GetItemNameByID(action.itemID), C_Item.GetItemIconByID(action.itemID)
+	end
+	return C_Spell.GetSpellName(action.value), C_Spell.GetSpellTexture(action.value)
+end

@@ -159,16 +159,7 @@ function ns.AddActionLine(tooltip)
 	end
 	local bag, slot = TooltipSlot(tooltip:GetOwner())
 	local action = bag and ns.ActionFor(bag, slot)
-	-- A grey mark names no action, and a Test Marks stand-in has no spell.
-	if not action or action.greyed or action.test then
-		return
-	end
-	local name, icon
-	if action.itemID then
-		name, icon = C_Item.GetItemNameByID(action.itemID), C_Item.GetItemIconByID(action.itemID)
-	else
-		name, icon = C_Spell.GetSpellName(action.value), C_Spell.GetSpellTexture(action.value)
-	end
+	local name, icon = ns.ActionLabel(action)
 	if name and icon then
 		GameTooltip_AddColoredLine(tooltip, CreateSimpleTextureMarkup(icon, ICON_SIZE, ICON_SIZE) .. " " .. name, action.color)
 	end

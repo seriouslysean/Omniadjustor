@@ -483,7 +483,7 @@ end)
 
 -- The real marks on one valid and one invalid item: only the invalid one is dimmed, and only during the takeover.
 insulate("takeover look", function()
-	local function looks(takeover)
+	local function looks(takeover, colorblind)
 		local covers = {}
 		local real = CreateFrame
 		rawset(_G, "CreateFrame", function(...)
@@ -495,6 +495,14 @@ insulate("takeover look", function()
 			frame.Hide = function() visible = false end
 			frame.IsShown = function() return visible end
 			frame.EnableMouse = function(_, on) frame.mouse = on end
+			frame.CreateTexture = function()
+				local texture = { SetPoint = function() end, SetSize = function() end, SetAllPoints = function() end,
+					SetColorTexture = function() end,
+					SetTexture = function(self, file) self.file = file end }
+				texture.Show = function() texture.shown = true end
+				texture.Hide = function() texture.shown = false end
+				return texture
+			end
 			covers[#covers + 1] = frame
 			return frame
 		end)
@@ -510,18 +518,23 @@ insulate("takeover look", function()
 		rawset(_G, "NUM_TOTAL_BAG_FRAMES", 5)
 		rawset(_G, "GamepadBagBar", { GetBagButton = function(_, bag) if bag == 0 then return bagButton end end })
 		ns.TargetSlot = function() end
+		rawset(_G, "C_CVar", { GetCVarBool = function(name) return name == "colorblindMode" and colorblind or false end })
+		rawset(_G, "C_Spell", { GetSpellName = function() return "Disenchant" end,
+			GetSpellTexture = function() return 136244 end })
 		-- The stand-in color answers what the marks read from a real one.
 		local action = { type = "spell", value = 1, color = { GetRGB = function() return 1, 1, 1 end } }
 		ns.ActionFor = function(_, slot) return slot == 1 and action or nil end
 		if takeover then ns.MarkTakeover(true) else ns.ToggleMarks() end
 		-- The covers are made on first use, so the stand-in stays until the marks are drawn.
 		rawset(_G, "CreateFrame", real)
-		local dimmed = {}
+		local dimmed, icons = {}, {}
 		for _, frame in ipairs(covers) do
 			-- rawget: a stand-in frame answers any unset name with a stub.
 			if rawget(frame, "mouse") and frame:IsShown() then dimmed[frame.target] = true end
+			local icon = rawget(frame, "Icon")
+			if icon and icon.shown then icons[frame.target] = icon.file end
 		end
-		return dimmed, valid, invalid, bagButton, ns
+		return dimmed, valid, invalid, bagButton, ns, icons
 	end
 	-- Fails if the takeover leaves an invalid item clickable, or covers a valid one.
 	it("dims and disables only the invalid item", function()
@@ -546,6 +559,15 @@ insulate("takeover look", function()
 		ns.MarkTakeover(false)
 		assert.equals(1, invalid.BagIndicator.alpha)
 		assert.equals(1, valid.BagIndicator.alpha)
+	end)
+	-- Color alone told one action from another, with Blizzard's colorblind mode on.
+	it("shows the action's icon on a mark in colorblind mode", function()
+		local _, valid, _, _, _, icons = looks(false, true)
+		assert.equals(136244, icons[valid])
+	end)
+	it("shows no icon outside colorblind mode", function()
+		local _, valid, _, _, _, icons = looks(false, false)
+		assert.is_nil(icons[valid])
 	end)
 	-- Fails if the marks key alone starts dimming items.
 	it("the marks key alone dims nothing", function()

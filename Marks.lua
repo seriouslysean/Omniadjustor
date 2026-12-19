@@ -34,6 +34,8 @@ local takeover, markedBefore = false, false
 local dimmers = setmetatable({}, { __mode = "k" })
 -- Blizzard's own dim for an item that does not match (ItemButtonTemplate.lua, UpdateItemContextOverlayTextures).
 local DIM_ALPHA = 0.8
+-- The colorblind icon's side, in a 37 pixel slot: large enough to read, small enough to leave the item's own icon seen.
+local ICON_SIZE = 14
 -- The item button that glows in full: the hovered or selected one.
 local selected
 -- Blizzard lights a bag's items as the cursor rests on the bag's button (ContainerFrame.lua,
@@ -88,6 +90,12 @@ local function Overlay(itemButton)
 		-- The template is hidden until shown (ActionButtonSpellAlerts.xml); the overlay shows and hides it with itself.
 		glow:Show()
 		overlay.Glow = glow
+		-- The action's icon in the slot's corner, a second signal beside the glow's color while Blizzard's colorblind
+		-- mode is on (kit rules.md, "Color is never the only signal").
+		local icon = overlay:CreateTexture(nil, "OVERLAY")
+		icon:SetPoint("BOTTOMRIGHT", -2, 2)
+		icon:SetSize(ICON_SIZE, ICON_SIZE)
+		overlay.Icon = icon
 		overlays[itemButton] = overlay
 	end
 	return overlay
@@ -168,6 +176,13 @@ local function MarkButton(itemButton)
 	local r, g, b = action.color:GetRGB()
 	overlay.Glow.ProcLoopFlipbook:SetVertexColor(r, g, b)
 	overlay.Glow:SetAlpha(itemButton == selected and 1 or UNSELECTED_ALPHA)
+	local _, icon = ns.ActionLabel(action)
+	if icon and C_CVar.GetCVarBool("colorblindMode") then
+		overlay.Icon:SetTexture(icon)
+		overlay.Icon:Show()
+	else
+		overlay.Icon:Hide()
+	end
 	overlay:Show()
 	if not overlay.Glow.ProcLoop:IsPlaying() then
 		overlay.Glow.ProcLoop:Play()
@@ -359,6 +374,12 @@ function ns.InitMarks()
 		-- A failed load is not read again: reading asks for it once more, and it would fail in a loop.
 		GET_ITEM_INFO_RECEIVED = function(_, success)
 			if success then
+				Refresh()
+			end
+		end,
+		-- Blizzard's colorblind mode turned on or off shows or hides the marks' icons.
+		CVAR_UPDATE = function(_, name)
+			if name == "colorblindMode" then
 				Refresh()
 			end
 		end })
