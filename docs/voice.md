@@ -12,6 +12,6 @@ Every line lives in `Voice.lua`, keyed in `Locales/enUS.lua`.
 
 ## Rules
 
-- Each line is said once ever, through the kit's `SayOnce`; its flag is listed for Once-Only Lines' reset at load (`RememberOnce`).
+- Each line is said once ever, through the kit's `SayOnce`. Its flag is listed for Once-Only Lines' reset at load (`RememberOnce`).
 - Lines say what changed for the player, never a key, a button or where to turn it off.
-- Nothing else speaks: casts, refusals and marks are silent, and diagnostics go to the log.
+- Nothing else speaks. Casts, refusals and marks are silent, and diagnostics go to the log.

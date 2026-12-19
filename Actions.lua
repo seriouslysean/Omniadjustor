@@ -18,11 +18,11 @@ for key, action in pairs(ns.ACTIONS) do
 	action.key = key
 end
 
--- An item one of the player's spells is for, but the game, the player's skill or their options refuse: marked in
--- the game's disabled grey, never cast.
+-- An item one of the player's spells is for, but the game, the player's skill or their options refuse. Its mark is
+-- the game's disabled grey, and nothing is cast on it.
 ns.GREYED = { key = "greyed", greyed = true, color = DISABLED_FONT_COLOR }
 
--- The player's own spells; IsPlayerSpell is a deprecated shim, nil unless the client loads its fallbacks
+-- The player's own spells. IsPlayerSpell is a deprecated shim, nil unless the client loads its fallbacks
 -- (SpellBookDocumentation.lua, IsSpellKnown).
 local function Known(spellID)
 	return C_SpellBook.IsSpellKnown(spellID, Enum.SpellBookSpellBank.Player)
@@ -61,7 +61,7 @@ local function KeyAction(itemID)
 	return keyActions[itemID]
 end
 
--- The action for the item in this slot, or nil and the reason; ns.GREYED and the reason for an item shown but
+-- The action for the item in this slot, or nil and the reason. ns.GREYED and the reason for an item shown but
 -- refused. Equipment set items and items being moved are left alone.
 local function ActionFor(bag, slot)
 	local info = C_Container.GetContainerItemInfo(bag, slot)
@@ -101,8 +101,8 @@ local function ActionFor(bag, slot)
 			if C_Container.GetContainerItemQuestInfo(bag, slot).isQuestItem then
 				return ns.GREYED, "quest item"
 			end
-			-- Disenchanting can't be undone, so an item whose level and item set have not loaded is refused;
-			-- asking loads it, and GET_ITEM_INFO_RECEIVED reads the marks again.
+			-- Disenchanting can't be undone, so an item whose level and item set have not loaded is refused.
+			-- Asking loads it, and GET_ITEM_INFO_RECEIVED reads the marks again.
 			local level, _, _, _, _, _, _, _, _, _, _, _, setID = select(4, C_Item.GetItemInfo(itemID))
 			if not level then
 				return ns.GREYED, "item data not loaded"

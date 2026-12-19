@@ -1,13 +1,13 @@
--- Two keys for the bags: one shows every item a profession or class spell can act on, the other acts
+-- Two keys for the bags. One shows every item a profession or class spell can act on, the other acts
 -- on the selected item. Acting is a secure button pressed by the player's key, set up before each press.
 local addonName, ns = ...
--- The toolkit is already on ns: its Work.lua loads first. The locale is looked up once.
+-- The toolkit is already on ns. Its Work.lua loads first. The locale is looked up once.
 ns.L = LibStub("AceLocale-3.0"):GetLocale(addonName)
 local L = ns.L
 local toolkit = ns.toolkit
 
 -- The addon's color in the toolkit family is a RAID_CLASS_COLORS key the other modules don't use. The working
--- build's version line names it "omni": the title's one capital alone ("o") reads as nothing.
+-- build's version line names it "omni". The title's one capital alone ("o") reads as nothing.
 ns.module = toolkit:NewModule(addonName, "PALADIN")
 ns.module.short = "omni"
 
@@ -18,7 +18,7 @@ ns.MARKS_BINDING = "CLICK " .. ns.MARKS_BUTTON_NAME .. ":LeftButton"
 _G["BINDING_NAME_" .. ns.BINDING] = L["Use on Selected Item"]
 _G["BINDING_NAME_" .. ns.MARKS_BINDING] = L["Show Usable Items"]
 
--- The controller takeover: a right stick press with the bags open starts or ends it, and A acts on the selected item while
+-- The controller takeover. A right stick press with the bags open starts or ends it, and A acts on the selected item while
 -- it lasts. The gamepad bags bind neither stick press, and the right stick only scrolls lists (ContainerFrame.lua,
 -- ContainerFrameCombinedBagsMixin:SetupGamepad; SmartNavigation.lua, rightStickScrollBindings).
 -- X and Y give Use, Sell and More Actions on an item, and collapse and Manage Bag on a bag button. The takeover takes
@@ -34,7 +34,7 @@ local BAG_CONTEXT = "ButtonContext_OpenBagDropdownSettings"
 -- The bag slot the player means: the gamepad cursor's item, else the item under the mouse.
 function ns.TargetSlot()
 	local button = toolkit.IsGamepadUI() and SmartNavigation:GetCurrentButton() or ns.hovered
-	-- The cursor can land on a button the game forbids to addons, as in the trade window: any other method on one raises.
+	-- The cursor can land on a button the game forbids to addons, as in the trade window. Any other method on one raises.
 	if button and not button:IsForbidden() and button.buttonContext == ns.ITEM_CONTEXT and button:IsVisible() then
 		return button:GetBagID(), button:GetID(), button
 	end
@@ -53,7 +53,7 @@ local function Clear(self)
 end
 
 -- Insecure code may set a secure button's attributes out of combat, so PreClick picks the action and
--- PostClick clears it: a later press never reuses an old target. In combat nothing is set.
+-- PostClick clears it. A later press never reuses an old target. In combat nothing is set.
 local function Prepare(self, bag, slot, down, via)
 	if InCombatLockdown() then
 		return
@@ -94,7 +94,7 @@ button:SetScript("PostClick", PostClick)
 
 local SetTakeover, ApplyBindings, OnPortrait
 
--- The marks key needs no secure action: showing marks is plain UI. The right stick clicks the same button with its own
+-- The marks key needs no secure action. Showing marks is plain UI. The right stick clicks the same button with its own
 -- button name, so the takeover needs no global of its own.
 local marksButton = CreateFrame("Button", ns.MARKS_BUTTON_NAME, UIParent)
 marksButton:RegisterForClicks("AnyDown")
@@ -106,19 +106,19 @@ marksButton:SetScript("OnClick", function(_, mouseButton)
 	end
 end)
 
--- The takeover: with the bags open, the bags work for Omniadjustor. Valid items keep their colored marks, every other slot
+-- The takeover. With the bags open, the bags work for Omniadjustor. Valid items keep their colored marks, every other slot
 -- is dimmed and takes no click, and a left click on a valid item acts on it. Keyboard and mouse enter it by holding Alt,
--- or, with Press to Toggle checked, by pressing Ctrl and Alt together; it stays on through each action and ends as the
+-- or, with Press to Toggle checked, by pressing Ctrl and Alt together. It stays on through each action and ends as the
 -- bags close or a fight starts. A click on Blizzard's item button cannot cast for an addon, so a secure button of ours lies
--- over the valid item under the mouse; the state driver below hides it as a fight starts.
+-- over the valid item under the mouse. The state driver below hides it as a fight starts.
 local clicker = CreateFrame("Button", nil, UIParent, "SecureActionButtonTemplate")
--- Down and up both: the secure template acts on the one the ActionButtonUseKeyDown setting picks
+-- Down and up both. The secure template acts on the one the ActionButtonUseKeyDown setting picks
 -- (SecureTemplates.lua, SecureActionButton_OnClick), as the use button does.
 clicker:RegisterForClicks("LeftButtonDown", "LeftButtonUp")
 clicker:Hide()
 ns.clicker = clicker
 
--- Only the slot the button shows now: a bag closed or redrawn under a held Alt can leave ours over another or no item.
+-- Only the slot the button shows now. A bag closed or redrawn under a held Alt can leave ours over another or no item.
 clicker:SetScript("PreClick", function(self, _, down)
 	local itemButton = self.itemButton
 	local live = ns.TakeoverOn() and itemButton and itemButton:IsVisible() and itemButton:GetBagID() == self.bag
@@ -137,7 +137,7 @@ clicker:SetScript("OnEnter", function(self)
 	GameTooltip:Show()
 end)
 
--- The bag slot a tooltip shows during the takeover: the clicker's on the mouse, the item button's on a controller.
+-- The bag slot a tooltip shows during the takeover. The clicker's on the mouse, the item button's on a controller.
 local function TooltipSlot(owner)
 	if owner == clicker then
 		return clicker.bag, clicker.slot
@@ -165,7 +165,7 @@ end
 TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, ns.AddActionLine)
 clicker:SetScript("OnLeave", function(self)
 	GameTooltip:Hide()
-	-- Leaving ours is leaving the item: Blizzard's button never heard the mouse go.
+	-- Leaving ours is leaving the item. Blizzard's button never heard the mouse go.
 	if ns.hovered and ns.hovered == self.itemButton then
 		ns.hovered = nil
 		ns.SelectionChanged()
@@ -182,7 +182,7 @@ function ns.HideClicker()
 	clicker.bag, clicker.slot, clicker.itemButton, clicker.action = nil, nil, nil, nil
 end
 
--- Over the item under the mouse during the takeover, if that item is valid; hidden otherwise. A controller acts with A,
+-- Over the item under the mouse during the takeover, if that item is valid. Hidden otherwise. A controller acts with A,
 -- and the gamepad cursor sends the bags' enter events too, so the clicker is the mouse's alone.
 function ns.PlaceClicker(itemButton)
 	if InCombatLockdown() then
@@ -228,7 +228,7 @@ end
 -- are released, so holding them never flickers it.
 local comboDown = false
 local function ModifiersChanged()
-	-- Controller style presses the right stick instead: a controller has no mouse to click the item with.
+	-- Controller style presses the right stick instead. A controller has no mouse to click the item with.
 	if toolkit.IsGamepadUI() then
 		return
 	end
@@ -300,12 +300,12 @@ function OnPortrait()
 	return parent ~= nil and parent.PortraitButton == current
 end
 
--- Every bag open and close reapplies: log a line only when the pad keys change.
+-- Every bag open and close reapplies. Log a line only when the pad keys change.
 local padState
 
 -- Controller style with the cursor in the bags: the right stick, and A, X and Y while the takeover lasts. Elsewhere, such
--- as another window beside the bags, all stay Blizzard's. retake binds them again with no change:
--- the bags' footer binds A again on each cursor move, bag update and item click (ContainerFrame.lua,
+-- as another window beside the bags, all stay Blizzard's. retake binds them again with no change.
+-- The bags' footer binds A again on each cursor move, bag update and item click (ContainerFrame.lua,
 -- ContainerFrameCombinedBagsMixin:Update and Gamepad_OnItemClicked; PromptedBindingFooter.lua, Refresh).
 function ApplyBindings(retake)
 	if InCombatLockdown() then
@@ -356,7 +356,7 @@ local events
 events = toolkit:EventFrame(ns.module, {
 	PLAYER_LOGIN = function()
 		ns.InitSettings()
-		-- The log (Troubleshooting.lua); nil where the debug blocks are stripped.
+		-- The log (Troubleshooting.lua). Nil where the debug blocks are stripped.
 		if ns.StartWorkingLog then ns.StartWorkingLog() end
 		ns.InitMarks()
 		EventRegistry:RegisterCallback("ContainerFrame.OpenBag", Later, events)
@@ -367,13 +367,13 @@ events = toolkit:EventFrame(ns.module, {
 			ApplyBindings()
 		end)
 	end,
-	-- Leaving combat: Clear and the bindings may have been skipped, and the bags may have changed.
+	-- Leaving combat. Clear and the bindings may have been skipped, and the bags may have changed.
 	PLAYER_REGEN_ENABLED = function()
 		Clear(button)
 		Clear(clicker)
 		ApplyBindings()
 	end,
-	-- A fight ends the takeover; the state driver has already hidden the clicker and dropped the keys.
+	-- A fight ends the takeover. The state driver has already hidden the clicker and dropped the keys.
 	PLAYER_REGEN_DISABLED = function()
 		SetTakeover(false, "combat")
 	end,
@@ -383,7 +383,7 @@ events = toolkit:EventFrame(ns.module, {
 			ModifiersChanged()
 		end
 	end,
-	-- Each style starts and ends the takeover its own way, so a switch ends it: Alt released on a controller, or the right
+	-- Each style starts and ends the takeover its own way, so a switch ends it. Alt released on a controller, or the right
 	-- stick unbound on a keyboard, would leave it on.
 	INPUT_DEVICE_INTERFACE_TRANSITION = function()
 		SetTakeover(false, "style_switch")

@@ -3,7 +3,7 @@
 -- or the takeover runs, and the bags are open.
 local _, ns = ...
 
--- The overlays are our own frames, only anchored to Blizzard's item buttons: nothing of ours becomes a
+-- The overlays are our own frames, only anchored to Blizzard's item buttons. Nothing of ours becomes a
 -- child of their frames for gamepad navigation to find (toolkit standards, "Gamepad UI").
 local holder = CreateFrame("Frame", nil, UIParent)
 -- Blizzard's bag frames are toplevel and are raised above everything else in their MEDIUM strata as they open, so
@@ -24,7 +24,7 @@ local UNSELECTED_ALPHA = 0.3
 local overlays = setmetatable({}, { __mode = "k" })
 local actions = {}
 local marksOn = false
--- The takeover: the bags work for Omniadjustor. Valid items keep their colored marks, every other slot is dimmed and
+-- The takeover. The bags work for Omniadjustor. Valid items keep their colored marks, every other slot is dimmed and
 -- takes no click. markedBefore is whether the marks key had them on, so leaving the takeover puts that back.
 local takeover, markedBefore = false, false
 -- Per Blizzard item button, our cover for a slot the takeover disables: a plain frame that holds the mouse, so a
@@ -32,7 +32,7 @@ local takeover, markedBefore = false, false
 local dimmers = setmetatable({}, { __mode = "k" })
 -- Blizzard's own dim for an item that does not match (ItemButtonTemplate.lua, UpdateItemContextOverlayTextures).
 local DIM_ALPHA = 0.8
--- The colorblind icon's side, in a 37 pixel slot: large enough to read, small enough to leave the item's own icon seen.
+-- The colorblind icon's side, in a 37 pixel slot. Large enough to read, small enough to leave the item's own icon seen.
 local ICON_SIZE = 14
 -- The item button that glows in full: the hovered or selected one.
 local selected
@@ -77,15 +77,15 @@ local function Overlay(itemButton)
 		overlay:SetAllPoints(itemButton)
 		local glow = CreateFrame("Frame", nil, overlay, "ActionButtonSpellAlertTemplate")
 		glow:SetPoint("CENTER")
-		-- Sized from the overlay, in our scale: Blizzard scales a crowded bag down (ContainerFrame.lua).
+		-- Sized from the overlay, in our scale. Blizzard scales a crowded bag down (ContainerFrame.lua).
 		overlay:SetScript("OnSizeChanged", function(_, width, height)
 			glow:SetSize(width * GLOW_SCALE, height * GLOW_SCALE)
 		end)
-		-- The loop alone, without the opening burst. The atlas is gold; desaturated, the vertex color gives
+		-- The loop alone, without the opening burst. The atlas is gold. Desaturated, the vertex color gives
 		-- each action its own.
 		glow.ProcStartFlipbook:SetAlpha(0)
 		glow.ProcLoopFlipbook:SetDesaturated(true)
-		-- The template is hidden until shown (ActionButtonSpellAlerts.xml); the overlay shows and hides it with itself.
+		-- The template is hidden until shown (ActionButtonSpellAlerts.xml). The overlay shows and hides it with itself.
 		glow:Show()
 		overlay.Glow = glow
 		-- The action's icon in the slot's corner, a second signal beside the glow's color while Blizzard's colorblind
@@ -219,7 +219,7 @@ local function Sweep()
 	end
 end
 
--- Every open bag's items, read again; and no overlay left on a button that is gone.
+-- Read every open bag's items again, and clear any overlay left on a button that is gone.
 function ns.RefreshMarks()
 	--@debug@
 	local started = debugprofilestop()
@@ -311,7 +311,7 @@ function ns.MarkTakeover(on)
 	ns.RefreshMarks()
 end
 
--- What an item's action depends on changed: read every item again, once for a burst (a loot or a move sends
+-- What an item's action depends on changed. Read every item again, once for a burst (a loot or a move sends
 -- several in one frame).
 local Refresh = ns.toolkit:Coalesce(ns.module, function()
 	if marksOn then
@@ -333,7 +333,7 @@ function ns.LayoutChanged()
 end
 
 function ns.InitMarks()
-	-- The mouse's bag item: Blizzard announces each enter and leave of a bag item button
+	-- The mouse's bag item. Blizzard announces each enter and leave of a bag item button
 	-- (ContainerFrameItemButtonMixin:OnEnter and OnLeave), once each, with the button.
 	EventRegistry:RegisterCallback("ContainerFrameItemButton.EnterButton", function(_, itemButton)
 		ns.hovered = itemButton
@@ -341,7 +341,7 @@ function ns.InitMarks()
 		ns.PlaceClicker(itemButton)
 	end, ns)
 	EventRegistry:RegisterCallback("ContainerFrameItemButton.ExitButton", function(_, itemButton)
-		-- The Alt clicker laid over this item takes the mouse from it; the mouse is still on the item.
+		-- The Alt clicker laid over this item takes the mouse from it. The mouse is still on the item.
 		if ns.hovered == itemButton and not ns.ClickerOver(itemButton) then
 			ns.hovered = nil
 		end
@@ -351,7 +351,7 @@ function ns.InitMarks()
 	-- An opened bag may hand its item buttons to other slots (ContainerFrame.lua, UpdateItemSlots), so its items are read
 	-- again. Contents changes come by event, and a rebuild by the footer's refresh (ns.LayoutChanged).
 	EventRegistry:RegisterCallback("ContainerFrame.OpenBag", function() Refresh() end, ns)
-	-- A closed bag's overlays go at once; closing the last bag turns the marks off, so they never wait unseen
+	-- A closed bag's overlays go at once. Closing the last bag turns the marks off, so they never wait unseen
 	-- for the next open.
 	EventRegistry:RegisterCallback("ContainerFrame.CloseBag", function()
 		if not marksOn then
@@ -369,7 +369,7 @@ function ns.InitMarks()
 	end, ns)
 	ns.toolkit:EventFrame(ns.module, { BAG_UPDATE_DELAYED = Refresh, SKILL_LINES_CHANGED = Refresh,
 		SPELLS_CHANGED = Refresh, EQUIPMENT_SETS_CHANGED = Refresh, ITEM_LOCK_CHANGED = Refresh,
-		-- A failed load is not read again: reading asks for it once more, and it would fail in a loop.
+		-- A failed load is not read again. Reading asks for it once more, and it would fail in a loop.
 		GET_ITEM_INFO_RECEIVED = function(_, success)
 			if success then
 				Refresh()

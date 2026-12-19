@@ -34,7 +34,7 @@ table.insert(ns.commands, { action = "status", description = L["Show your keys a
 	troubleshooting = true, run = Status })
 
 --@debug@
--- The toolkit's working-build log: each press and marks change is traced, with blocked actions and
+-- The toolkit's working-build log. Each press and marks change is traced, with blocked actions and
 -- error lines from the game beside them. A tester build, which every release is, keeps only the lines in testerKeep.
 local handlers = {
 	UI_ERROR_MESSAGE = function(id, message)
@@ -48,7 +48,7 @@ local handlers = {
 }
 
 -- What a player's log answers: what the use key chose and why, and whether the keys reached this module. No watched
--- event is listed: each fires far more often than the keys, and the game's error text can hold a name.
+-- event is listed. Each fires far more often than the keys, and the game's error text can hold a name.
 ns.module.testerKeep = { press = true, ["marks toggled"] = true, ["marks off"] = true, ["pad keys"] = true }
 
 function ns.module.state()
@@ -67,7 +67,7 @@ function ns.module.state()
 end
 
 -- Test Marks gives every item with no action a stand-in from its item class, in the real action's color, so the marks,
--- the takeover and where a click lands can be checked on any character. A stand-in casts nothing; its press is logged.
+-- the takeover and where a click lands can be checked on any character. A stand-in casts nothing. Its press is logged.
 local STAND_INS = {
 	[Enum.ItemClass.Weapon] = "disenchant",
 	[Enum.ItemClass.Armor] = "disenchant",

@@ -7,10 +7,10 @@
 
 ## Checks
 
-- Run `scripts/check`: the pre-push hook and CI run the same. Turn the hook on once per clone: `git config core.hooksPath .githooks`.
+- Run `scripts/check`. The pre-push hook and CI run the same. Turn the hook on once per clone: `git config core.hooksPath .githooks`.
 - The steps are the toolkit's `module-check.sh`: syntax, shell, XML (`Bindings.xml` included), file modes, luacheck, conformance, the release build, and the specs on both builds.
 - Add a global to `.luacheckrc` when the code first uses it.
-- Casting runs only in the client: the specs check what the use key chooses, not the cast.
+- Casting runs only in the client. The specs check what the use key chooses, not the cast.
 
 ## Testing on the Steam Deck
 
@@ -38,5 +38,5 @@
 
 ## Release
 
-- A tag `v*` releases through the toolkit's `module-release.yml`; every tagged build is a tester build.
+- A tag `v*` releases through the toolkit's `module-release.yml`. Every tagged build is a tester build.
 - `CHANGELOG.md` is the players' changelog.

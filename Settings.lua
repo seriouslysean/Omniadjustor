@@ -1,15 +1,15 @@
 local addonName, ns = ...
 local L = ns.L
 
--- Player commands; Troubleshooting.lua adds diagnostics. One table drives the chat help and the
--- Commands rows; the kit adds the options entry.
+-- Player commands. Troubleshooting.lua adds diagnostics. One table drives the chat help and the
+-- Commands rows. The kit adds the options entry.
 ns.commands = ns.commands or {}
 
 -- Saved data upgrades, one function per step, in order (toolkit docs/standards.md, "Data").
 local SCHEMA = 0
 local MIGRATIONS = {}
 
--- Per character, and off: a wrong press destroys the item.
+-- Per character, and off. A wrong press destroys the item.
 local CHARACTER_DEFAULTS = { allowEpics = false, allowItemSets = false, takeoverToggle = false }
 
 EventUtil.ContinueOnAddOnLoaded(addonName, function()
@@ -33,13 +33,13 @@ function ns.InitSettings()
 				tooltip = L["Lets your use key disenchant pieces of item sets."],
 				note = L["An epic in an item set also needs Disenchant Epics."], onChange = ns.RefreshItems },
 		} },
-		-- Blizzard's own words and default for the same choice on its HUD Modifier (Gamepad.lua): hold unless checked.
+		-- Blizzard's own words and default for the same choice on its HUD Modifier (Gamepad.lua). Hold unless checked.
 		{ heading = L["Bag Takeover"], place = "features", rows = {
 			{ kind = "checkbox", key = "takeoverToggle", label = GAMEPAD_MODIFIER_TOGGLE, default = CHARACTER_DEFAULTS.takeoverToggle,
 				tooltip = L["Press %s and %s together to start and end the takeover, instead of holding %s."]:format(CTRL_KEY_TEXT, ALT_KEY_TEXT, ALT_KEY_TEXT) },
 		} },
 		{ heading = SETTINGS_KEYBINDINGS_LABEL, place = "blizzard", rows = {
-			-- A key binding row shows no tooltip or note; the binding's name says what the key does.
+			-- A key binding row shows no tooltip or note. The binding's name says what the key does.
 			{ kind = "keybinding", binding = ns.MARKS_BINDING },
 			{ kind = "keybinding", binding = ns.BINDING },
 		} },

@@ -20,7 +20,7 @@ local function load()
 	return ns
 end
 
--- The secure button as the client keeps it: attributes are recorded, scripts read back.
+-- The secure button as the client keeps it. Attributes are recorded, scripts read back.
 local function press(ns, marksOn)
 	local attributes = {}
 	ns.button.SetAttribute = function(_, key, value) attributes[key] = value end
@@ -45,7 +45,7 @@ insulate("use key", function()
 		assert.equals("spell", attributes.type)
 		assert.equals(ns.ACTIONS.disenchant.value, attributes.spell)
 	end)
-	-- Test Marks paints stand-ins on items no spell is for; a cast from one would act on the wrong item.
+	-- Test Marks paints stand-ins on items no spell is for. A cast from one would act on the wrong item.
 	it("casts nothing for a Test Marks stand-in", function()
 		local ns = load()
 		local attributes = {}
@@ -75,7 +75,7 @@ local function disenchantPress(case)
 	})
 	rawset(_G, "C_Item", {
 		GetItemInfoInstant = function() return 1, nil, nil, nil, nil, 2 end,
-		-- The client's return order: the item level is the 4th value, the item set the 16th.
+		-- The client's return order. The item level is the 4th value, the item set the 16th.
 		GetItemInfo = function()
 			if case.unloaded then return nil end
 			return "name", "link", case.quality or 2, case.level or 20, 1, "", "", 1, "", 1, 1, 2, 7, 1, 0, case.set, false, ""
@@ -174,7 +174,7 @@ insulate("skill too low", function()
 	end
 end)
 
--- Disenchanting can't be undone: a refused item is never cast on.
+-- Disenchanting can't be undone. A refused item is never cast on.
 insulate("Disenchant", function()
 	for _, case in ipairs({
 		{ "casts on a weapon in the game's item levels", spell = 13262 },
@@ -241,7 +241,7 @@ insulate("pad keys", function()
 				GetCurrentButtonContext = function() return case.context end,
 				GetCurrentButton = function() return current end },
 			ContainerFrameCombinedBags = { gamepadFooter = footer, IsShown = function() return not case.closed end },
-			-- The client's hook on a method: the method first, then the hook. A global function's hook is not modeled.
+			-- The client's hook on a method. The method first, then the hook. A global function's hook is not modeled.
 			hooksecurefunc = function(target, method, hook)
 				if type(target) == "string" then
 					return
@@ -356,7 +356,7 @@ insulate("login", function()
 	end)
 end)
 
--- The takeover: with the bags open, keyboard and mouse enter it by holding Alt (or, with Press to Toggle, by pressing
+-- The takeover. With the bags open, keyboard and mouse enter it by holding Alt (or, with Press to Toggle, by pressing
 -- Ctrl and Alt together), and a left click on a valid item acts on it.
 local function item(slot)
 	return { buttonContext = "ButtonContext_ContainerFrameItemButton", IsForbidden = function() return false end,
@@ -380,14 +380,14 @@ local function takeoverCase(case)
 		EnumerateValidItems = function() return ipairs({ item(1), hovered }) end })
 	rawset(_G, "ContainerFrameContainer", { ContainerFrames = {} })
 	ns.toolkit.IsGamepadUI = function() return case.gamepad or false end
-	-- Slot 3 is the hovered item; slot 1 is another item in the same bag, with case.other's action.
+	-- Slot 3 is the hovered item. Slot 1 is another item in the same bag, with case.other's action.
 	ns.ActionFor = function(_, slot) if slot == 3 then return case.action end return case.other end
 	rawset(_G, "InCombatLockdown", function() return case.combat or false end)
 	local alt, ctrl = false, false
 	rawset(_G, "IsAltKeyDown", function() return alt end)
 	rawset(_G, "IsControlKeyDown", function() return ctrl end)
 	ns.hovered = hovered
-	-- Through the real event, as the client sends it: one key per event, with 1 down or 0 up.
+	-- Through the real event, as the client sends it. One key per event, with 1 down or 0 up.
 	local function keys(a, c)
 		if a ~= alt then
 			alt = a
@@ -481,7 +481,7 @@ insulate("takeover", function()
 	end
 end)
 
--- The real marks on one valid and one invalid item: only the invalid one is dimmed, and only during the takeover.
+-- The real marks on one valid and one invalid item. Only the invalid one is dimmed, and only during the takeover.
 insulate("takeover look", function()
 	local function looks(takeover, colorblind)
 		local covers = {}
@@ -578,7 +578,7 @@ insulate("takeover look", function()
 	end)
 end)
 
--- The trade window's buttons are forbidden to addons, and a bag button has a bag but no slot: neither is a target.
+-- The trade window's buttons are forbidden to addons, and a bag button has a bag but no slot. Neither is a target.
 insulate("target slot", function()
 	for _, case in ipairs({
 		{ "is the gamepad cursor's bag item", {}, 3 },
