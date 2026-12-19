@@ -23,13 +23,13 @@ local function Status()
 		("Selected item: bag %s slot %s, action %s"):format(tostring(bag), tostring(slot),
 			action and (action.key .. " " .. tostring(action.value or reason)) or tostring(reason)),
 	}
-	for key, known in pairs(ns.ACTIONS) do
-		table.insert(lines, ("%s spell %d known: %s"):format(key, known.value, tostring(ns.KnownSpell(known.value))))
+	for _, key in ipairs(ns.ACTION_KEYS) do
+		local value = ns.ACTIONS[key].value
+		table.insert(lines, ("%s spell %d known: %s"):format(key, value, tostring(ns.KnownSpell(value))))
 	end
 	toolkit:ShowText(addonName .. " status: select all, then copy", table.concat(lines, "\n"))
 end
 
-ns.commands = ns.commands or {}
 table.insert(ns.commands, { action = "status", description = L["Show your keys and the selected item's action"],
 	troubleshooting = true, run = Status })
 
@@ -59,7 +59,7 @@ function ns.module.state()
 		"controller_style", toolkit.IsGamepadUI() and true or false,
 		"allow_epics", ns.charDB.allowEpics, "allow_item_sets", ns.charDB.allowItemSets,
 		"takeover_toggle", ns.charDB.takeoverToggle }
-	for _, key in ipairs({ "disenchant", "pickLock", "comprehend" }) do
+	for _, key in ipairs(ns.ACTION_KEYS) do
 		table.insert(pairsList, "knows_" .. key:lower())
 		table.insert(pairsList, ns.KnownSpell(ns.ACTIONS[key].value) and true or false)
 	end

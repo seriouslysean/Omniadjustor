@@ -237,9 +237,9 @@ local function ModifiersChanged()
 		if both and not comboDown then
 			SetTakeover(not ns.TakeoverOn())
 		end
-		comboDown = both and true or false
+		comboDown = both
 	else
-		SetTakeover(IsAltKeyDown() and true or false)
+		SetTakeover(IsAltKeyDown())
 	end
 end
 
@@ -320,7 +320,8 @@ function ApplyBindings(retake)
 		padState = pad
 		owner:SetAttribute("state-pad", pad)
 		toolkit:Trace(ns.module, "pad keys", "state", pad)
-	elseif retake and pad ~= "none" then
+	-- Blizzard binds no stick press, so only the takeover's face buttons need taking back.
+	elseif retake and pad == "takeover" then
 		owner:Execute([[ self:RunAttribute("_retake") ]])
 	end
 end

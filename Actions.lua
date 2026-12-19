@@ -1,4 +1,4 @@
--- What the act key does to one bag item, decided from IDs: the item's class and quality, the seed tables
+-- What the use key does to one bag item, decided from IDs: the item's class and quality, the seed tables
 -- and the player's known spells and skill ranks. Nothing reads item names or tooltip text.
 local _, ns = ...
 
@@ -20,6 +20,8 @@ end
 
 -- An item one of the player's spells is for, but the game, the player's skill or their options refuse. Its mark is
 -- the game's disabled grey, and nothing is cast on it.
+-- The actions in a fixed order, for lines a person reads.
+ns.ACTION_KEYS = { "disenchant", "pickLock", "comprehend" }
 ns.GREYED = { key = "greyed", greyed = true, color = DISABLED_FONT_COLOR }
 
 -- The player's own spells. IsPlayerSpell is a deprecated shim, nil unless the client loads its fallbacks

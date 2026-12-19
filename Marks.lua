@@ -1,4 +1,4 @@
--- Marks on bag items: on every item the act key can use, the action bar's spell-proc glow
+-- Marks on bag items: on every item the use key can use, the action bar's spell-proc glow
 -- (ActionButtonSpellAlertTemplate) in the action's color, full on the hovered or selected one. Shown only while the marks key has them on
 -- or the takeover runs, and the bags are open.
 local _, ns = ...
@@ -46,7 +46,7 @@ local hiddenHighlights = setmetatable({}, { __mode = "k" })
 -- empties that list as it starts. Built first from addon code, the list is tainted, and the gamepad bindings made from it
 -- later are too. The frames are read directly.
 local shownFrames = {}
-function ns.ShownBagFrames()
+local function ShownBagFrames()
 	wipe(shownFrames)
 	if ContainerFrameCombinedBags:IsShown() then
 		shownFrames[1] = ContainerFrameCombinedBags
@@ -60,7 +60,7 @@ function ns.ShownBagFrames()
 end
 
 function ns.BagsOpen()
-	return #ns.ShownBagFrames() > 0
+	return #ShownBagFrames() > 0
 end
 
 -- Blizzard's template ties its OnHide to a call that can restart the loop (ActionButtonSpellAlerts.xml), so the
@@ -113,8 +113,11 @@ end
 -- A collapsed bag's item buttons stay shown but are left out of the layout (ContainerFrame.lua, UpdateItemLayout). A bag's
 -- own button stays in it.
 local function ItemShown(itemButton)
-	if not itemButton:IsVisible() or itemButton.buttonContext ~= ns.ITEM_CONTEXT then
-		return itemButton:IsVisible()
+	if not itemButton:IsVisible() then
+		return false
+	end
+	if itemButton.buttonContext ~= ns.ITEM_CONTEXT then
+		return true
 	end
 	local bagButton = GamepadBagBar and GamepadBagBar:GetBagButton(itemButton:GetBagID())
 	return not (bagButton and bagButton.isCollapsed == true)
@@ -227,7 +230,7 @@ function ns.RefreshMarks()
 	selected = select(3, ns.TargetSlot())
 	Sweep()
 	if marksOn then
-		for _, frame in ipairs(ns.ShownBagFrames()) do
+		for _, frame in ipairs(ShownBagFrames()) do
 			for _, itemButton in frame:EnumerateValidItems() do
 				MarkButton(itemButton)
 			end
@@ -272,7 +275,7 @@ end
 
 -- Whether any item in the open bags has an action now, so Alt starts no takeover where every slot would be dimmed.
 function ns.AnyAction()
-	for _, frame in ipairs(ns.ShownBagFrames()) do
+	for _, frame in ipairs(ShownBagFrames()) do
 		for _, itemButton in frame:EnumerateValidItems() do
 			local action = ItemShown(itemButton) and ns.ActionFor(itemButton:GetBagID(), itemButton:GetID())
 			if action and not action.greyed then

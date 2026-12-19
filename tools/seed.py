@@ -110,7 +110,9 @@ def existing():
     if not os.path.exists(OUT):
         return {}
     tables, current = {}, None
-    for line in open(OUT, encoding="utf-8"):
+    with open(OUT, encoding="utf-8") as f:
+        lines = f.readlines()
+    for line in lines:
         m = re.match(r"ns\.(\w+) = \{", line)
         if m:
             current = tables.setdefault(m.group(1), {})
