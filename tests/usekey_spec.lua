@@ -198,8 +198,8 @@ describe("Disenchant", function()
 end)
 
 -- A key bound at a keyboard is in the same saved set, and took the stick press from a controller player who had no other.
--- With the binding calls made from addon code, the gamepad UI's next press was blocked. The sticks are asked of the owner
--- frame's state, whose snippet makes the call.
+-- A binding change runs Blizzard's UPDATE_BINDINGS handlers inside the code that made it. The sticks are asked of the
+-- owner frame's state, whose snippet makes the call.
 describe("stick presses", function()
 	for _, case in ipairs({
 		{ "are both taken with no key bound", sticks = "both" },

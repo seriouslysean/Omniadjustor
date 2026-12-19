@@ -196,8 +196,8 @@ local function ModifiersChanged()
 	end
 end
 
--- Overrides belong to this frame, so clearing them never touches another addon's. With these binding calls made from addon
--- code, the gamepad UI's next press was blocked on the Deck, and with them off it was not. Every change runs in this frame's
+-- Overrides belong to this frame, so clearing them never touches another addon's. A binding change fires UPDATE_BINDINGS
+-- inside the code that made it (KeyBindingsDocumentation.lua, SynchronousEvent), so every change runs in this frame's
 -- snippets, which run securely even when addon code sets the attribute (RestrictedExecution.lua, CallRestrictedClosure). A
 -- fight drops the stick keys as it starts, and its end puts back the ones set before it.
 local owner = CreateFrame("Frame", nil, UIParent, "SecureHandlerStateTemplate")
