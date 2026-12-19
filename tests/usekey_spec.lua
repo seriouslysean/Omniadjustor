@@ -200,45 +200,71 @@ end)
 -- A binding change runs Blizzard's UPDATE_BINDINGS handlers inside the code that made it. The pad keys are asked of the
 -- owner frame's state, whose snippet makes the call.
 describe("pad keys", function()
+	local ITEM, BAG = "ButtonContext_ContainerFrameItemButton", "ButtonContext_OpenBagDropdownSettings"
+	-- Runs the module with the cursor on context, then one footer refresh. Returns the state and the snippet runs.
+	local function run(case)
+		local real, state, called, kept, executed = CreateFrame, {}, {}, {}, 0
+		rawset(_G, "CreateFrame", function(kind, name, parent, template, ...)
+			local frame = real(kind, name, parent, template, ...)
+			if template == "SecureHandlerStateTemplate" then
+				frame.SetAttribute = function(_, key, value) state[key] = value end
+				frame.Execute = function() executed = executed + 1 end
+			end
+			return frame
+		end)
+		local ns = load()
+		rawset(_G, "CreateFrame", real)
+		ns.db, ns.charDB = {}, {}
+		ns.BagsOpen = function() return not case.closed end
+		ns.TakeoverOn = function() return case.takeover or false end
+		local footer = { Refresh = function() end }
+		for name, value in pairs({
+			SetOverrideBindingClick = function() called[#called + 1] = "SetOverrideBindingClick" end,
+			ClearOverrideBindings = function() called[#called + 1] = "ClearOverrideBindings" end,
+			InputUtil = { IsGamepadUIEnabled = function() return true end },
+			InCombatLockdown = function() return false end,
+			SmartNavigation = { SelectButton = function() end, GetCurrentButtonContext = function() return case.context end },
+			ContainerFrameCombinedBags = { gamepadFooter = footer, IsShown = function() return not case.closed end },
+			-- The client's hook on a method: the method first, then the hook. A global function's hook is not modeled.
+			hooksecurefunc = function(target, method, hook)
+				if type(target) == "string" then
+					return
+				end
+				local first = target[method]
+				target[method] = function(...) first(...) hook(...) end
+			end,
+		}) do
+			kept[name] = rawget(_G, name) or false
+			rawset(_G, name, value)
+		end
+		client.Fire("PLAYER_LOGIN")
+		SmartNavigation:SelectButton()
+		local before = executed
+		footer:Refresh()
+		for name, value in pairs(kept) do rawset(_G, name, value or nil) end
+		assert.same({}, client.errors)
+		-- Fails if addon code calls a binding function itself.
+		assert.same({}, called)
+		return state["state-pad"], executed - before
+	end
 	for _, case in ipairs({
-		{ "give the right stick to the takeover with the bags open", pad = "bags" },
-		{ "add A while the takeover lasts", takeover = true, pad = "takeover" },
-		{ "are let go as the bags close", closed = true, pad = "none" },
+		{ "give the right stick to the takeover on a bag item", context = ITEM, pad = "bags" },
+		{ "add A while the takeover lasts", context = ITEM, takeover = true, pad = "takeover" },
+		{ "are let go as the bags close", context = ITEM, closed = true, pad = "none" },
 		-- A on a bag bar button is Blizzard's.
-		{ "leave A to Blizzard off a bag item", offItem = true, takeover = true, pad = "bags" },
+		{ "leave A to Blizzard off a bag item", context = BAG, takeover = true, pad = "bags" },
+		-- Another window beside the bags may bind the right stick press itself.
+		{ "leave both to Blizzard outside the bags", context = nil, takeover = true, pad = "none" },
 	}) do
 		it(case[1], function()
-			local real, state, called, kept = CreateFrame, {}, {}, {}
-			rawset(_G, "CreateFrame", function(kind, name, parent, template, ...)
-				local frame = real(kind, name, parent, template, ...)
-				if template == "SecureHandlerStateTemplate" then
-					frame.SetAttribute = function(_, key, value) state[key] = value end
-				end
-				return frame
-			end)
-			local ns = load()
-			rawset(_G, "CreateFrame", real)
-			ns.db = {}
-			ns.BagsOpen = function() return not case.closed end
-			ns.TakeoverOn = function() return case.takeover or false end
-			ns.TargetSlot = function() if not case.offItem then return 0, 1, {} end end
-			for name, value in pairs({
-				SetOverrideBindingClick = function() called[#called + 1] = "SetOverrideBindingClick" end,
-				ClearOverrideBindings = function() called[#called + 1] = "ClearOverrideBindings" end,
-				InputUtil = { IsGamepadUIEnabled = function() return true end },
-				InCombatLockdown = function() return false end,
-			}) do
-				kept[name] = rawget(_G, name) or false
-				rawset(_G, name, value)
-			end
-			client.Fire("PLAYER_LOGIN")
-			client.Fire("PLAYER_REGEN_ENABLED")
-			for name, value in pairs(kept) do rawset(_G, name, value or nil) end
-			-- Fails if addon code calls a binding function itself.
-			assert.same({}, called)
-			assert.equals(case.pad, state["state-pad"])
+			assert.equals(case.pad, (run(case)))
 		end)
 	end
+	-- The footer bound A back to pick-up after each bag update, so A picked up the next item after a Disenchant.
+	it("are taken back after the bags' footer binds its own", function()
+		local _, retaken = run({ context = ITEM, takeover = true })
+		assert.equals(1, retaken)
+	end)
 end)
 
 -- The marks binding clicked a button that no longer existed, so the marks key did nothing on any device.

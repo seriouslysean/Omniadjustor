@@ -27,8 +27,9 @@ ns.TAKEOVER_KEY = "PADRSTICK"
 ns.CAST_KEY = "PAD1"
 
 -- Blizzard's own mark on a bag item button, the one its gamepad footer reads (ContainerFrame.xml, buttonContext). Bag
--- buttons, the bag bar's included, carry another.
+-- buttons, the bag bar's included, carry the other.
 ns.ITEM_CONTEXT = "ButtonContext_ContainerFrameItemButton"
+local BAG_CONTEXT = "ButtonContext_OpenBagDropdownSettings"
 
 -- The bag slot the player means: the gamepad cursor's item, else the item under the mouse.
 function ns.TargetSlot()
@@ -241,6 +242,17 @@ owner:SetAttribute("_apply", ([[
 owner:SetAttribute("_onstate-pad", [[
 	self:RunAttribute("_apply", newstate)
 ]])
+-- The same keys again without clearing them first, after Blizzard's footer has bound its own.
+owner:SetAttribute("_retake", ([[
+	local pad = self:GetAttribute("state-pad")
+	if self:GetAttribute("state-fight") == "combat" or pad == "none" then
+		return
+	end
+	self:SetBindingClick(true, %q, %q, "Takeover")
+	if pad == "takeover" then
+		self:SetBindingClick(true, %q, %q)
+	end
+]]):format(ns.TAKEOVER_KEY, ns.MARKS_BUTTON_NAME, ns.CAST_KEY, ns.BUTTON_NAME))
 owner:SetAttribute("_onstate-fight", [[
 	if newstate == "combat" then
 		self:GetFrameRef("clicker"):Hide()
@@ -252,24 +264,38 @@ RegisterStateDriver(owner, "fight", "[combat]combat;peace")
 -- Every bag open and close reapplies: log a line only when the pad keys change.
 local padState
 
--- Controller style with the bags open: the right stick, and A while the takeover lasts and the cursor is on a bag item.
--- On the bag bar's buttons A stays Blizzard's. Only a change is applied, as the cursor's every move asks.
-function ApplyBindings()
+-- Controller style with the cursor in the bags: the right stick, and A while the takeover lasts and the cursor is on a bag
+-- item. Elsewhere, such as another window beside the bags, both stay Blizzard's. retake binds them again with no change:
+-- the bags' footer binds A again on each cursor move, bag update and item click (ContainerFrame.lua,
+-- ContainerFrameCombinedBagsMixin:Update and Gamepad_OnItemClicked; PromptedBindingFooter.lua, Refresh).
+function ApplyBindings(retake)
 	if InCombatLockdown() then
 		return
 	end
 	local pad = "none"
-	if toolkit.IsGamepadUI() and ns.BagsOpen() then
-		pad = ns.TakeoverOn() and ns.TargetSlot() and "takeover" or "bags"
+	local context = toolkit.IsGamepadUI() and SmartNavigation and SmartNavigation:GetCurrentButtonContext()
+	if (context == ns.ITEM_CONTEXT or context == BAG_CONTEXT) and ns.BagsOpen() then
+		pad = ns.TakeoverOn() and context == ns.ITEM_CONTEXT and "takeover" or "bags"
 	end
 	if pad ~= padState then
 		padState = pad
 		owner:SetAttribute("state-pad", pad)
 		toolkit:Trace(ns.module, "pad keys", "state", pad)
-	elseif pad == "takeover" then
-		-- The bags' footer binds A again on every cursor move (PromptedBindingFooter.lua, Refresh on
-		-- SelectedButtonUpdated), so A is bound again after it.
-		owner:Execute([[ self:RunAttribute("_apply", self:GetAttribute("state-pad")) ]])
+	elseif retake and pad ~= "none" then
+		owner:Execute([[ self:RunAttribute("_retake") ]])
+	end
+end
+
+-- The footer exists once the gamepad bags are set up (ContainerFrameCombinedBagsMixin:SetupGamepad), so it is hooked on
+-- first sight. A hook runs after Blizzard's Refresh and leaves its state untouched.
+local footerHooked = false
+local function HookFooter()
+	local footer = not footerHooked and ContainerFrameCombinedBags.gamepadFooter
+	if footer then
+		footerHooked = true
+		hooksecurefunc(footer, "Refresh", function()
+			ApplyBindings(true)
+		end)
 	end
 end
 
@@ -292,9 +318,11 @@ events = toolkit:EventFrame(ns.module, {
 		ns.InitMarks()
 		EventRegistry:RegisterCallback("ContainerFrame.OpenBag", Later, events)
 		EventRegistry:RegisterCallback("ContainerFrame.CloseBag", Later, events)
-		-- Every cursor move, the d-pad's, the stick's and the bags' own on opening, goes through SelectButton. A hook runs
-		-- after it and leaves Blizzard's state untouched.
-		hooksecurefunc(SmartNavigation, "SelectButton", ApplyBindings)
+		-- Every cursor move goes through SelectButton, separate bags included, which have no footer.
+		hooksecurefunc(SmartNavigation, "SelectButton", function()
+			HookFooter()
+			ApplyBindings()
+		end)
 	end,
 	-- Leaving combat: Clear and the bindings may have been skipped, and the bags may have changed.
 	PLAYER_REGEN_ENABLED = function()
