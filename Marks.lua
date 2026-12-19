@@ -20,10 +20,11 @@ local GLOW_SCALE = 1.6
 -- Valid items away from the cursor glow at 30%, so the one under it stands out.
 local UNSELECTED_ALPHA = 0.3
 
--- Per Blizzard item button, kept here and never as a field on their frame: our overlay, and the button's
--- action (false for none) since the last change to the bags, the spells or the skills.
+-- Per Blizzard item button, kept here and never as a field on their frame: our overlay. Per bag slot: its action (false
+-- for none) since the last change to the bags, the spells or the skills. A rebuilt bag hands its buttons to other slots
+-- (ContainerFrame.lua, ContainerFrame_GenerateFrame), so an action is never kept by button.
 local overlays = setmetatable({}, { __mode = "k" })
-local actions = setmetatable({}, { __mode = "k" })
+local actions = {}
 local marksOn = false
 -- The takeover: the bags work for Omniadjustor. Valid items keep their colored marks, every other slot is dimmed and
 -- takes no click. markedBefore is whether the marks key had them on, so leaving the takeover puts that back.
@@ -89,12 +90,24 @@ local function Overlay(itemButton)
 end
 
 local function CachedAction(itemButton)
-	local action = actions[itemButton]
+	local bag, slot = itemButton:GetBagID(), itemButton:GetID()
+	local key = bag * 1000 + slot
+	local action = actions[key]
 	if action == nil then
-		action = ns.ActionFor(itemButton:GetBagID(), itemButton:GetID()) or false
-		actions[itemButton] = action
+		action = ns.ActionFor(bag, slot) or false
+		actions[key] = action
 	end
 	return action
+end
+
+-- A collapsed bag's item buttons stay shown but are left out of the layout (ContainerFrame.lua, UpdateItemLayout). A bag's
+-- own button stays in it.
+local function ItemShown(itemButton)
+	if not itemButton:IsVisible() or itemButton.buttonContext ~= ns.ITEM_CONTEXT then
+		return itemButton:IsVisible()
+	end
+	local bagButton = GamepadBagBar and GamepadBagBar:GetBagButton(itemButton:GetBagID())
+	return not (bagButton and bagButton.isCollapsed == true)
 end
 
 local function Dimmer(itemButton)
@@ -115,7 +128,7 @@ local function Dimmer(itemButton)
 end
 
 local function DimButton(itemButton, action)
-	local dim = takeover and itemButton:IsVisible() and (not action or action.greyed)
+	local dim = takeover and ItemShown(itemButton) and (not action or action.greyed)
 	if not dim then
 		if dimmers[itemButton] then
 			dimmers[itemButton]:Hide()
@@ -129,7 +142,7 @@ local function DimButton(itemButton, action)
 end
 
 local function MarkButton(itemButton)
-	local action = marksOn and itemButton:IsVisible() and CachedAction(itemButton)
+	local action = marksOn and ItemShown(itemButton) and CachedAction(itemButton)
 	DimButton(itemButton, action)
 	-- A grey item is dimmed, not marked, while the takeover is on.
 	if takeover and action and action.greyed then
@@ -170,12 +183,12 @@ end
 -- No overlay or cover left on a button that is gone: a closed bag, or a button Blizzard released to its pool.
 local function Sweep()
 	for itemButton, overlay in pairs(overlays) do
-		if overlay:IsShown() and not (marksOn and itemButton:IsVisible()) then
+		if overlay:IsShown() and not (marksOn and ItemShown(itemButton)) then
 			HideOverlay(overlay)
 		end
 	end
 	for itemButton, dimmer in pairs(dimmers) do
-		if not (takeover and itemButton:IsVisible()) then
+		if not (takeover and ItemShown(itemButton)) then
 			dimmer:Hide()
 		end
 	end
@@ -236,7 +249,7 @@ end
 function ns.AnyAction()
 	for _, frame in ipairs(ns.ShownBagFrames()) do
 		for _, itemButton in frame:EnumerateValidItems() do
-			local action = itemButton:IsVisible() and ns.ActionFor(itemButton:GetBagID(), itemButton:GetID())
+			local action = ItemShown(itemButton) and ns.ActionFor(itemButton:GetBagID(), itemButton:GetID())
 			if action and not action.greyed then
 				return true
 			end
@@ -277,6 +290,17 @@ local Refresh = ns.toolkit:Coalesce(ns.module, function()
 	end
 end, nil, "marks events")
 ns.RefreshItems = Refresh
+
+-- A bag collapsed or expanded rebuilds the combined bag with no event of its own, and changes how many slots it shows
+-- (ContainerFrameCombinedBagsMixin:SetBagSize, shownSlots). Asked after each footer refresh, which a rebuild runs.
+local shownSlots
+function ns.LayoutChanged()
+	local now = ContainerFrameCombinedBags.shownSlots
+	if now ~= shownSlots then
+		shownSlots = now
+		Refresh()
+	end
+end
 
 function ns.InitMarks()
 	-- The mouse's bag item: Blizzard announces each enter and leave of a bag item button

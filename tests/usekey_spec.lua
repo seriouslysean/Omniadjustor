@@ -546,3 +546,54 @@ describe("interface switch", function()
 		assert.is_false(ns.TakeoverOn())
 	end)
 end)
+
+-- A rebuilt bag hands its buttons to other slots. The action was kept per button, so a glow stayed on the slot the
+-- button moved to.
+describe("marks after a bag rebuild", function()
+	local function setup(collapsed)
+		local overlays = {}
+		local real = CreateFrame
+		rawset(_G, "CreateFrame", function(...)
+			local frame = real(...)
+			local visible = false
+			frame.SetAllPoints = function(_, target) frame.target = target end
+			frame.Show = function() visible = true end
+			frame.Hide = function() visible = false end
+			frame.IsShown = function() return visible end
+			overlays[#overlays + 1] = frame
+			return frame
+		end)
+		local ns = load()
+		local button = item(1)
+		rawset(_G, "ContainerFrameCombinedBags", { IsShown = function() return true end,
+			EnumerateValidItems = function() return ipairs({ button }) end })
+		rawset(_G, "ContainerFrameContainer", { ContainerFrames = {} })
+		rawset(_G, "KEYRING_CONTAINER", -2)
+		rawset(_G, "NUM_TOTAL_EQUIPPED_BAG_SLOTS", 5)
+		rawset(_G, "GamepadBagBar", { GetBagButton = function() return { isCollapsed = collapsed } end })
+		ns.TargetSlot = function() end
+		local action = { type = "spell", value = 1, color = { GetRGB = function() return 1, 1, 1 end } }
+		ns.ActionFor = function(_, slot) return slot == 1 and action or nil end
+		ns.ToggleMarks()
+		rawset(_G, "CreateFrame", real)
+		local function glowing()
+			for _, frame in ipairs(overlays) do
+				if frame.target == button and frame:IsShown() then return true end
+			end
+			return false
+		end
+		return ns, button, glowing
+	end
+	it("moves the glow with the slot", function()
+		local ns, button, glowing = setup(false)
+		assert.is_true(glowing())
+		button.GetID = function() return 2 end
+		ns.RefreshMarks()
+		assert.is_false(glowing())
+	end)
+	-- A collapsed bag's buttons stay shown, out of the layout.
+	it("marks nothing in a collapsed bag", function()
+		local _, _, glowing = setup(true)
+		assert.is_false(glowing())
+	end)
+end)

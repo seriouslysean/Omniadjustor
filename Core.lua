@@ -295,6 +295,7 @@ local function HookFooter()
 		footerHooked = true
 		hooksecurefunc(footer, "Refresh", function()
 			ApplyBindings(true)
+			ns.LayoutChanged()
 		end)
 	end
 end
