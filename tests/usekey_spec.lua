@@ -730,3 +730,36 @@ insulate("takeover tooltip", function()
 		assert.equals(0, #lines({ takeover = true, action = ns.GREYED }))
 	end)
 end)
+
+-- Alt held before the bags opened waited for a second press.
+insulate("bags opened with Alt held", function()
+	local function opened(case)
+		local ns, callbacks, open = load(), {}, false
+		ns.db, ns.charDB = {}, { takeoverToggle = case.toggle or false }
+		ns.RefreshMarks = function() end
+		ns.AnyAction = function() return true end
+		for name, value in pairs({
+			EventRegistry = { RegisterCallback = function(_, event, fn) callbacks[event] = fn end },
+			RunNextFrame = function(fn) fn() end,
+			SmartNavigation = { RegisterCallback = function() end },
+			InCombatLockdown = function() return false end,
+			IsAltKeyDown = function() return true end,
+			ContainerFrameCombinedBags = { IsShown = function() return open end,
+				EnumerateValidItems = function() return ipairs({}) end },
+			ContainerFrameContainer = { ContainerFrames = {} },
+		}) do
+			rawset(_G, name, value)
+		end
+		ns.toolkit.IsGamepadUI = function() return case.gamepad or false end
+		client.Fire("PLAYER_LOGIN")
+		open = true
+		callbacks["ContainerFrame.OpenBag"]()
+		return ns.TakeoverOn()
+	end
+	it("starts the takeover", function()
+		assert.is_true(opened({}))
+	end)
+	it("waits for Ctrl and Alt with Press to Toggle", function()
+		assert.is_false(opened({ toggle = true }))
+	end)
+end)

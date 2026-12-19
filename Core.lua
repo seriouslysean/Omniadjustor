@@ -347,6 +347,9 @@ local function Later()
 		ApplyBindings()
 		if not ns.BagsOpen() then
 			SetTakeover(false, "bags_closed")
+		-- Hold: Alt already down as the bags open hands them over, with no second press.
+		elseif not toolkit.IsGamepadUI() and not ns.charDB.takeoverToggle and IsAltKeyDown() then
+			SetTakeover(true)
 		end
 	end)
 end
