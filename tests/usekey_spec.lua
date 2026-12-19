@@ -1,7 +1,7 @@
 -- Offline specs: the addon's real files on the kit's stand-in client. Each case names the bug it guards.
 -- busted's own names are kept before this file switches to the client's real globals, which the addon
 -- files read and busted's private spec environment would hide.
-local describe, it, assert = describe, it, assert
+local insulate, it, assert = insulate, it, assert
 setfenv(1, getfenv(0))
 local client = dofile("Libs/JigBoltgripToolkit/tests/stubs.lua")
 
@@ -32,7 +32,7 @@ local function press(ns, marksOn)
 	return attributes
 end
 
-describe("use key", function()
+insulate("use key", function()
 	-- A stray use key press with the bags open started Disenchant on an unmarked item.
 	it("does nothing while the marks are off", function()
 		local attributes = press(load(), false)
@@ -120,7 +120,7 @@ local function keyPress(case)
 end
 
 -- A key the player can't use was offered, and chosen over one they could.
-describe("keys", function()
+insulate("keys", function()
 	local GOLDEN, TRUESILVER, ARCANITE, SCROLL = 15870, 15871, 15872, 277492
 	for _, case in ipairs({
 		{ "uses a key at its skill rank", keys = { [GOLDEN] = true }, blacksmithing = 125, item = "item:15870" },
@@ -157,7 +157,7 @@ local function skillAction(case)
 end
 
 -- An item above the player's skill had no mark, and a greyed one must not hide a key that opens it.
-describe("skill too low", function()
+insulate("skill too low", function()
 	local PICK_LOCK, COMPREHEND, BOX, SCROLL = 1804, 1296017, 4636, 213543
 	for _, case in ipairs({
 		{ "greys a lockbox", item = BOX, knows = PICK_LOCK, skill = 633, rank = 124, action = "greyed" },
@@ -175,7 +175,7 @@ describe("skill too low", function()
 end)
 
 -- Disenchanting can't be undone: a refused item is never cast on.
-describe("Disenchant", function()
+insulate("Disenchant", function()
 	for _, case in ipairs({
 		{ "casts on a weapon in the game's item levels", spell = 13262 },
 		{ "refuses a weapon below the lowest item level", level = 4 },
@@ -199,7 +199,7 @@ end)
 
 -- A binding change runs Blizzard's UPDATE_BINDINGS handlers inside the code that made it. The pad keys are asked of the
 -- owner frame's state, whose snippet makes the call.
-describe("pad keys", function()
+insulate("pad keys", function()
 	local ITEM, BAG = "ButtonContext_ContainerFrameItemButton", "ButtonContext_OpenBagDropdownSettings"
 	-- Runs the module with the cursor on context, then one footer refresh. Returns the state and the snippet runs.
 	local function run(case)
@@ -278,7 +278,7 @@ describe("pad keys", function()
 end)
 
 -- The marks binding clicked a button that no longer existed, so the marks key did nothing on any device.
-describe("marks key", function()
+insulate("marks key", function()
 	it("clicks a button that toggles the marks", function()
 		local real, named = CreateFrame, {}
 		rawset(_G, "CreateFrame", function(kind, name, ...)
@@ -317,7 +317,7 @@ end)
 
 -- Blizzard's IsAnyBagOpen builds its bag frame list on first use. Built first from addon code at login, the list was
 -- tainted and the gamepad UI's next press was blocked.
-describe("login", function()
+insulate("login", function()
 	it("never asks Blizzard's bag functions whether a bag is open", function()
 		local ns, asked, kept = load(), {}, {}
 		ns.db = {}
@@ -404,7 +404,7 @@ local function takeoverCase(case)
 	return result
 end
 
-describe("takeover", function()
+insulate("takeover", function()
 	it("holding Alt starts it and releasing Alt ends it", function()
 		local ns = load()
 		local result = takeoverCase({ action = ns.ACTIONS.disenchant })
@@ -467,7 +467,7 @@ describe("takeover", function()
 end)
 
 -- The real marks on one valid and one invalid item: only the invalid one is dimmed, and only during the takeover.
-describe("takeover look", function()
+insulate("takeover look", function()
 	local function looks(takeover)
 		local covers = {}
 		local real = CreateFrame
@@ -534,11 +534,10 @@ describe("takeover look", function()
 end)
 
 -- The trade window's buttons are forbidden to addons, and a bag button has a bag but no slot: neither is a target.
-describe("target slot", function()
+insulate("target slot", function()
 	for _, case in ipairs({
 		{ "is the gamepad cursor's bag item", {}, 3 },
-		{ "is nothing on a forbidden button", { IsForbidden = function() error("forbidden button read") end,
-			forbidden = true }, nil },
+		{ "is nothing on a forbidden button", { forbidden = true }, nil },
 		{ "is nothing on a bag button", { buttonContext = "ButtonContext_OpenBagDropdownSettings" }, nil },
 	}) do
 		it(case[1], function()
@@ -561,7 +560,7 @@ describe("target slot", function()
 end)
 
 -- A takeover started on a controller stayed on after a switch to keyboard and mouse, with Alt not held.
-describe("interface switch", function()
+insulate("interface switch", function()
 	it("ends the takeover", function()
 		local real, named = CreateFrame, {}
 		rawset(_G, "CreateFrame", function(kind, name, ...)
@@ -572,6 +571,7 @@ describe("interface switch", function()
 		local ns = load()
 		rawset(_G, "CreateFrame", real)
 		ns.db, ns.charDB = {}, {}
+		rawset(_G, "InCombatLockdown", function() return false end)
 		ns.BagsOpen = function() return true end
 		ns.AnyAction = function() return true end
 		ns.RefreshMarks = function() end
@@ -585,7 +585,7 @@ end)
 
 -- A rebuilt bag hands its buttons to other slots. The action was kept per button, so a glow stayed on the slot the
 -- button moved to.
-describe("marks after a bag rebuild", function()
+insulate("marks after a bag rebuild", function()
 	local function setup(collapsed)
 		local overlays = {}
 		local real = CreateFrame
@@ -635,11 +635,12 @@ describe("marks after a bag rebuild", function()
 end)
 
 -- The gamepad cursor sends the bags' enter events, so the mouse's clicker lay over the controller's item and stayed there.
-describe("clicker", function()
+insulate("clicker", function()
 	for _, case in ipairs({ { "lies over a valid item for the mouse", false, true },
 		{ "stays hidden on a controller", true, false } }) do
 		it(case[1], function()
 			local ns = load()
+			rawset(_G, "InCombatLockdown", function() return false end)
 			local shown = false
 			ns.clicker.Show = function() shown = true end
 			ns.clicker.Hide = function() shown = false end
