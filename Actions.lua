@@ -110,7 +110,7 @@ local function ActionFor(bag, slot)
 				return ns.GREYED, "item data not loaded"
 			end
 			-- The game's own table holds no skill rank for Disenchant on this client, only item levels
-			-- (docs/data.md).
+			-- (docs/design.md, "Seed tables").
 			if level < range[1] or level > range[2] then
 				return ns.GREYED, ("item level %d, Disenchant takes %d to %d"):format(level, range[1], range[2])
 			end

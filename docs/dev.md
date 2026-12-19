@@ -2,7 +2,7 @@
 
 ## Setup
 
-- Link the repository into the client and `/reload` after each change: `ln -s "$PWD" "/Applications/World of Warcraft/_forever_/Interface/AddOns/Omniadjustor"`, and set `git config core.fileMode false` in that clone.
+- Copy the working build into the Mac's game with `scripts/deploy-mac`, then `/reload`. Never link the repository into the game folder.
 - Run checks on PUC Lua 5.1, built by the toolkit's `tools/setup-lua.sh`.
 
 ## Checks

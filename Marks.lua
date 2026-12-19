@@ -190,7 +190,7 @@ local function MarkButton(itemButton)
 end
 
 -- The gamepad bags lay each bag's own button among the items (ContainerFrame.lua, GamepadBagBar:GetBagButton), the key
--- ring's too. The takeover acts on none of them, so they are dimmed. A and Y on them stay Blizzard's.
+-- ring's too. The takeover acts on none of them, so they are dimmed, and A, X and Y on them do nothing.
 local function DimBagButtons()
 	if not GamepadBagBar then
 		return
