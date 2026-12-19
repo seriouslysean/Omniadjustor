@@ -129,27 +129,51 @@ clicker:SetScript("PreClick", function(self, _, down)
 end)
 clicker:SetScript("PostClick", PostClick)
 
--- What a click does, by the game's own name: the spell, or the key used on the box.
-local function ActionName(action)
-	if action.itemID then
-		return C_Item.GetItemNameByID(action.itemID)
-	end
-	return C_Spell.GetSpellName(action.value)
-end
-
--- Covering the item takes its tooltip away, so the clicker shows the same one, with what a click does at the bottom.
+-- Covering the item takes its tooltip away, so the clicker shows the same one.
 clicker:SetScript("OnEnter", function(self)
 	if not self.bag then
 		return
 	end
 	GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
 	GameTooltip:SetBagItem(self.bag, self.slot)
-	local name = self.action and ActionName(self.action)
-	if name then
-		GameTooltip:AddLine(self.action.color:WrapTextInColorCode(name))
-	end
 	GameTooltip:Show()
 end)
+
+-- The bag slot a tooltip shows during the takeover: the clicker's on the mouse, the item button's on a controller.
+local function TooltipSlot(owner)
+	if owner == clicker then
+		return clicker.bag, clicker.slot
+	end
+	if owner and not owner:IsForbidden() and owner.buttonContext == ns.ITEM_CONTEXT then
+		return owner:GetBagID(), owner:GetID()
+	end
+end
+
+-- During the takeover an item's tooltip ends with what the use key does, by the game's own icon and name: the spell, or
+-- the key used on the box. The text is a second signal beside the glow's color. The game rebuilds a bag item's tooltip
+-- from its data every 0.2 s and runs this each time, so the line stays (game.md, "Tooltips").
+local ICON_SIZE = 16
+function ns.AddActionLine(tooltip)
+	if tooltip ~= GameTooltip or not ns.TakeoverOn() then
+		return
+	end
+	local bag, slot = TooltipSlot(tooltip:GetOwner())
+	local action = bag and ns.ActionFor(bag, slot)
+	-- A grey mark names no action, and a Test Marks stand-in has no spell.
+	if not action or action.greyed or action.test then
+		return
+	end
+	local name, icon
+	if action.itemID then
+		name, icon = C_Item.GetItemNameByID(action.itemID), C_Item.GetItemIconByID(action.itemID)
+	else
+		name, icon = C_Spell.GetSpellName(action.value), C_Spell.GetSpellTexture(action.value)
+	end
+	if name and icon then
+		GameTooltip_AddColoredLine(tooltip, CreateSimpleTextureMarkup(icon, ICON_SIZE, ICON_SIZE) .. " " .. name, action.color)
+	end
+end
+TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, ns.AddActionLine)
 clicker:SetScript("OnLeave", function(self)
 	GameTooltip:Hide()
 	-- Leaving ours is leaving the item: Blizzard's button never heard the mouse go.

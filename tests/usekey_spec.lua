@@ -675,3 +675,36 @@ insulate("clicker", function()
 		end)
 	end
 end)
+
+-- Color was the only sign of what the use key would do on a glowing item.
+insulate("takeover tooltip", function()
+	local function lines(case)
+		local ns = load()
+		local added = {}
+		rawset(_G, "GameTooltip_AddColoredLine", function(_, text, color) added[#added + 1] = { text, color } end)
+		rawset(_G, "CreateSimpleTextureMarkup", function(icon) return "|T" .. icon .. "|t" end)
+		rawset(_G, "C_Spell", { GetSpellName = function() return "Disenchant" end,
+			GetSpellTexture = function() return 136244 end })
+		ns.TakeoverOn = function() return case.takeover end
+		ns.ActionFor = function() return case.action end
+		local owner = item(4)
+		local tooltip = { GetOwner = function() return owner end }
+		rawset(_G, "GameTooltip", tooltip)
+		ns.AddActionLine(tooltip)
+		return added, ns
+	end
+	it("names the action with its icon in the takeover", function()
+		local ns = load()
+		local added = lines({ takeover = true, action = ns.ACTIONS.disenchant })
+		assert.equals(1, #added)
+		assert.equals("|T136244|t Disenchant", added[1][1])
+	end)
+	it("adds nothing outside the takeover", function()
+		local ns = load()
+		assert.equals(0, #lines({ takeover = false, action = ns.ACTIONS.disenchant }))
+	end)
+	it("adds nothing for a grey mark", function()
+		local ns = load()
+		assert.equals(0, #lines({ takeover = true, action = ns.GREYED }))
+	end)
+end)
