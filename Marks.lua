@@ -130,9 +130,9 @@ end
 local function DimButton(itemButton, action)
 	local dim = takeover and ItemShown(itemButton) and (not action or action.greyed)
 	-- Blizzard lights a bag's items as the cursor rests on the bag's button (ContainerFrame.lua,
-	-- SetItemsMatchingBagHighlighted), larger than the slot and drawn over the dim's edges. A dimmed item hides it.
+	-- SetItemsMatchingBagHighlighted), larger than the slot and drawn over the dim and the glow. The takeover hides it.
 	if itemButton.BagIndicator then
-		itemButton.BagIndicator:SetAlpha(dim and 0 or 1)
+		itemButton.BagIndicator:SetAlpha(takeover and 0 or 1)
 	end
 	if not dim then
 		if dimmers[itemButton] then
