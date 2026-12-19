@@ -42,7 +42,7 @@ Waiting for item data uses `GET_ITEM_INFO_RECEIVED`, as Blizzard's own item butt
 - Colors: the epic color for Disenchant, the rogue class color for Pick Lock and keys, the mage class color for Comprehend Scroll, the disabled grey for an item the game, the skill or the options refuse.
 - An item's action is cached per bag slot until the bags, spells, skills, equipment sets or item locks change, read once per burst of events (`Coalesce`). A rebuilt bag hands its buttons to other slots (`ContainerFrame_GenerateFrame`), so nothing is kept by button. Spec: "moves the glow with the slot".
 - A cursor move repaints only the old and new selection. A bag opened repaints every item. A collapsed or expanded bag has no event, so the marks repaint when the combined bag's `shownSlots` changes, asked after each footer refresh.
-- No Blizzard bag method is hooked. A hook on a container frame's own `UpdateItems` tainted the combined bag's gamepad bindings (Deck, build 71427).
+- No container frame method is hooked. Whether a hook on `UpdateItems` taints is untested: the Deck runs that had it also called `IsAnyBagOpen` (kit game.md, D20).
 - A collapsed bag's item buttons stay shown but out of the layout (`UpdateItemLayout`), so they get no mark and start no takeover. Spec: "marks nothing in a collapsed bag".
 - `ContainerFrame.CloseBag` fires from each container frame's `OnHide`, also when another window hides the bags. Closing the last bag turns the marks off a frame later.
 - A level-up alone does not repaint the marks; the use key reads the item fresh on each press.

@@ -324,8 +324,7 @@ function ns.InitMarks()
 	end, ns)
 	SmartNavigation:RegisterCallback("SelectedButtonUpdated", ns.SelectionChanged, ns)
 	-- An opened bag may hand its item buttons to other slots (ContainerFrame.lua, UpdateItemSlots), so its items are read
-	-- again. Contents changes come by event. No Blizzard bag method is hooked: a hook on a frame's own method taints the
-	-- combined bag's update, and the gamepad bindings made in it (seen on the Deck, build 71427).
+	-- again. Contents changes come by event, and a rebuild by the footer's refresh (ns.LayoutChanged).
 	EventRegistry:RegisterCallback("ContainerFrame.OpenBag", function() Refresh() end, ns)
 	-- A closed bag's overlays go at once; closing the last bag turns the marks off, so they never wait unseen
 	-- for the next open.
