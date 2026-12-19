@@ -1,5 +1,7 @@
 # Voice
 
+The Omniadjustor is a multi-tool. It finds the right tool for each item and puts it in the player's hand.
+
 Voiced lines show the Omniadjustor at work. Each opens "Boltgrip's Omniadjustor", then a noise, then a report.
 
 ## Lines
