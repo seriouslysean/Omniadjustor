@@ -201,14 +201,24 @@ end)
 -- owner frame's state, whose snippet makes the call.
 insulate("pad keys", function()
 	local ITEM, BAG = "ButtonContext_ContainerFrameItemButton", "ButtonContext_OpenBagDropdownSettings"
-	-- Runs the module with the cursor on context, then one footer refresh. Returns the state and the snippet runs.
+	-- Runs the module with the cursor on context, then one footer refresh. Returns the state and the keys the refresh
+	-- bound again, each as key = button and mouse button, from the frame's real snippet.
 	local function run(case)
-		local real, state, called, kept, executed = CreateFrame, {}, {}, {}, 0
+		local real, state, called, kept = CreateFrame, {}, {}, {}
+		local retaken
 		rawset(_G, "CreateFrame", function(kind, name, parent, template, ...)
 			local frame = real(kind, name, parent, template, ...)
 			if template == "SecureHandlerStateTemplate" then
 				frame.SetAttribute = function(_, key, value) state[key] = value end
-				frame.Execute = function() executed = executed + 1 end
+				frame.Execute = function()
+					retaken = {}
+					local self = { GetAttribute = function(_, key) return state[key] end,
+						SetBindingClick = function(_, _, key, button, mouseButton)
+							retaken[key] = button .. " " .. (mouseButton or "LeftButton")
+						end }
+					-- The client runs a snippet with self as the frame.
+					assert(loadstring("local self = ...\n" .. state._retake))(self)
+				end
 			end
 			return frame
 		end)
@@ -245,13 +255,13 @@ insulate("pad keys", function()
 		end
 		client.Fire("PLAYER_LOGIN")
 		SmartNavigation:SelectButton()
-		local before = executed
+		retaken = nil
 		footer:Refresh()
 		for name, value in pairs(kept) do rawset(_G, name, value or nil) end
 		assert.same({}, client.errors)
 		-- Fails if addon code calls a binding function itself.
 		assert.same({}, called)
-		return state["state-pad"], executed - before
+		return state["state-pad"], retaken
 	end
 	for _, case in ipairs({
 		{ "give the right stick to the takeover on a bag item", context = ITEM, pad = "bags" },
@@ -273,7 +283,10 @@ insulate("pad keys", function()
 	-- The footer bound A back to pick-up after each bag update, so A picked up the next item after a Disenchant.
 	it("are taken back after the bags' footer binds its own", function()
 		local _, retaken = run({ context = ITEM, takeover = true })
-		assert.equals(1, retaken)
+		assert.same({ [GAMEPAD_STICK_RIGHT_PRESS] = "OmniadjustorMarksButton Takeover",
+			[GAMEPAD_FACE_BOTTOM] = "OmniadjustorButton LeftButton",
+			[GAMEPAD_FACE_LEFT] = "OmniadjustorMarksButton Blocked",
+			[GAMEPAD_FACE_TOP] = "OmniadjustorMarksButton Blocked" }, retaken)
 	end)
 end)
 
@@ -320,7 +333,7 @@ end)
 insulate("login", function()
 	it("never asks Blizzard's bag functions whether a bag is open", function()
 		local ns, asked, kept = load(), {}, {}
-		ns.db = {}
+		ns.db, ns.charDB = {}, {}
 		for name, value in pairs({
 			IsAnyBagOpen = function() asked[#asked + 1] = "IsAnyBagOpen" end,
 			IsBagOpen = function() asked[#asked + 1] = "IsBagOpen" end,
@@ -336,6 +349,8 @@ insulate("login", function()
 		client.Fire("PLAYER_LOGIN")
 		client.Fire("INPUT_DEVICE_INTERFACE_TRANSITION")
 		for name, value in pairs(kept) do rawset(_G, name, value or nil) end
+		-- An error would end the login path before it reached the bag code.
+		assert.same({}, client.errors)
 		-- Fails if the login path calls one of Blizzard's bag queries.
 		assert.same({}, asked)
 	end)
