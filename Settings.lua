@@ -17,9 +17,6 @@ local CHARACTER_DEFAULTS = { allowEpics = false, allowItemSets = false, takeover
 EventUtil.ContinueOnAddOnLoaded(addonName, function()
 	ns.db, ns.charDB = ns.toolkit:LoadSaved(ns.module, addonName .. "DB", { schema = SCHEMA, migrations = MIGRATIONS,
 		defaults = {}, character = addonName .. "CharDB", characterDefaults = CHARACTER_DEFAULTS })
-	-- Listed at load, so the toolkit's Once-Only Lines reset clears them before a stick is ever borrowed.
-	ns.toolkit:RememberOnce(ns.module, ns.db, "marksStickTold")
-	ns.toolkit:RememberOnce(ns.module, ns.db, "actStickTold")
 end)
 
 -- Called at login, once the client has read Bindings.xml.

@@ -50,7 +50,7 @@ local handlers = {
 
 -- What a player's log answers: what the use key chose and why, and whether the keys reached this module. No watched
 -- event is listed: each fires far more often than the keys, and the game's error text can hold a name.
-ns.module.testerKeep = { press = true, ["marks toggled"] = true, ["marks off"] = true, ["stick keys on"] = true }
+ns.module.testerKeep = { press = true, ["marks toggled"] = true, ["marks off"] = true, ["pad keys"] = true }
 
 function ns.module.state()
 	local function Bound(binding)

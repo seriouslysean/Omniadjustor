@@ -6,12 +6,12 @@ globals = { "OmniadjustorDB", "OmniadjustorCharDB", "SlashCmdList", "SLASH_BOLTG
 max_line_length = false
 ignore = { "21./self", "212" }
 read_globals = {
-	"ALT_KEY_TEXT", "C_Spell", "CTRL_KEY_TEXT", "GameTooltip", "GAMEPAD_MODIFIER_TOGGLE", "IsAltKeyDown", "IsControlKeyDown",
+	"ALT_KEY_TEXT", "C_Spell", "CTRL_KEY_TEXT", "GameTooltip", "GAMEPAD_MODIFIER_TOGGLE", "hooksecurefunc", "IsAltKeyDown", "IsControlKeyDown",
 	"C_AddOns", "C_Container", "C_Item", "C_SkillInfo", "C_SpellBook", "bit", "ClearOverrideBindings",
-	"ContainerFrameUtil_EnumerateContainerFrames", "ContainerFrameUtil_GetItemButtonAndContainer",
+	"GamepadBagBar", "KEYRING_CONTAINER", "NUM_TOTAL_EQUIPPED_BAG_SLOTS",
 	"CreateFrame", "debugprofilestop", "Enum", "EventRegistry", "EventUtil", "GetBindingKey",
-	"GetBuildInfo", "hooksecurefunc", "InCombatLockdown", "ContainerFrameCombinedBags", "ContainerFrameContainer",
+	"GetBuildInfo", "InCombatLockdown", "ContainerFrameCombinedBags", "ContainerFrameContainer",
 	"DISABLED_FONT_COLOR", "ITEM_QUALITY_COLORS", "LibStub", "RAID_CLASS_COLORS", "RegisterStateDriver", "ROLL_DISENCHANT", "RunNextFrame", "SetOverrideBindingClick",
-	"SETTINGS_KEYBINDINGS_LABEL", "SmartNavigation", "tostringall", "UIParent", "UnitClassBase", "UnitLevel", "wipe",
+	"SETTINGS_KEYBINDINGS_LABEL", "SmartNavigation", "UIParent", "UnitClassBase", "UnitLevel", "wipe",
 }
 files["tests"] = { std = "+busted" }

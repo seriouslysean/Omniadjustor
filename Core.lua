@@ -20,10 +20,11 @@ ns.MARKS_BINDING = "CLICK " .. ns.MARKS_BUTTON_NAME .. ":LeftButton"
 _G["BINDING_NAME_" .. ns.BINDING] = L["Use on Selected Item"]
 _G["BINDING_NAME_" .. ns.MARKS_BINDING] = L["Show Usable Items"]
 
--- With no keys of their own, controller players get the two stick presses while the bags are open: the
--- gamepad bags leave both unbound (Blizzard ContainerFrame.lua, ContainerFrameCombinedBagsMixin:SetupGamepad).
-ns.DEFAULT_ACT_KEY = "PADRSTICK"
-ns.DEFAULT_MARKS_KEY = "PADLSTICK"
+-- The controller takeover: a right stick press with the bags open starts or ends it, and A acts on the selected item while
+-- it lasts. The gamepad bags bind neither stick press, and the right stick only scrolls lists (ContainerFrame.lua,
+-- ContainerFrameCombinedBagsMixin:SetupGamepad; SmartNavigation.lua, rightStickScrollBindings).
+ns.TAKEOVER_KEY = "PADRSTICK"
+ns.CAST_KEY = "PAD1"
 
 -- The bag slot the player means: the gamepad cursor's item, else the item under the mouse.
 function ns.TargetSlot()
@@ -32,8 +33,12 @@ function ns.TargetSlot()
 	-- bags themselves hold for that bag and slot counts.
 	if button and button.GetBagID and button:IsVisible() then
 		local bag, slot = button:GetBagID(), button:GetID()
-		if ContainerFrameUtil_GetItemButtonAndContainer(bag, slot) == button then
-			return bag, slot, button
+		for _, frame in ipairs(ns.ShownBagFrames()) do
+			for _, itemButton in frame:EnumerateValidItems() do
+				if itemButton == button then
+					return bag, slot, button
+				end
+			end
 		end
 	end
 end
@@ -89,11 +94,18 @@ button:SetScript("PreClick", function(self, _, down)
 end)
 button:SetScript("PostClick", PostClick)
 
--- The marks key needs no secure action: showing marks is plain UI.
+local SetTakeover, ApplyBindings
+
+-- The marks key needs no secure action: showing marks is plain UI. The right stick clicks the same button with its own
+-- button name, so the takeover needs no global of its own.
 local marksButton = CreateFrame("Button", ns.MARKS_BUTTON_NAME, UIParent)
 marksButton:RegisterForClicks("AnyDown")
-marksButton:SetScript("OnClick", function()
-	ns.ToggleMarks()
+marksButton:SetScript("OnClick", function(_, mouseButton)
+	if mouseButton == "Takeover" then
+		SetTakeover(not ns.TakeoverOn())
+	else
+		ns.ToggleMarks()
+	end
 end)
 
 -- The takeover: with the bags open, the bags work for Omniadjustor. Valid items keep their colored marks, every other slot
@@ -176,22 +188,27 @@ function ns.ClickerOver(itemButton)
 	return clicker:IsShown() and clicker.itemButton == itemButton
 end
 
-local function SetTakeover(on)
+function SetTakeover(on)
 	if on == ns.TakeoverOn() then
 		return
 	end
-	if on and (InCombatLockdown() or toolkit.IsGamepadUI() or not ns.BagsOpen() or not ns.AnyAction()) then
+	if on and (InCombatLockdown() or not ns.BagsOpen() or not ns.AnyAction()) then
 		return
 	end
 	ns.SetTakeover(on)
 	toolkit:Trace(ns.module, "takeover", "on", ns.TakeoverOn(), "toggle", ns.charDB and ns.charDB.takeoverToggle or false)
 	ns.PlaceClicker(ns.TakeoverOn() and ns.hovered or nil)
+	ApplyBindings()
 end
 
 -- Hold: the takeover lasts while Alt is held. Press to Toggle: Ctrl and Alt down together switch it, once until both
 -- are released, so holding them never flickers it.
 local comboDown = false
 local function ModifiersChanged()
+	-- Controller style presses the right stick instead: a controller has no mouse to click the item with.
+	if toolkit.IsGamepadUI() then
+		return
+	end
 	if ns.charDB and ns.charDB.takeoverToggle then
 		local both = IsAltKeyDown() and IsControlKeyDown()
 		if both and not comboDown then
@@ -206,82 +223,58 @@ end
 -- Overrides belong to this frame, so clearing them never touches another addon's. A binding change fires UPDATE_BINDINGS
 -- inside the code that made it (KeyBindingsDocumentation.lua, SynchronousEvent), so every change runs in this frame's
 -- snippets, which run securely even when addon code sets the attribute (RestrictedExecution.lua, CallRestrictedClosure). A
--- fight drops the stick keys as it starts, and its end puts back the ones set before it.
+-- fight drops the pad keys as it starts, and its end puts back the ones set before it.
 local owner = CreateFrame("Frame", nil, UIParent, "SecureHandlerStateTemplate")
 owner:SetFrameRef("clicker", clicker)
 owner:SetAttribute("_apply", ([[
-	local sticks = ...
+	local pad = ...
 	self:ClearBindings()
 	if self:GetAttribute("state-fight") == "combat" then
 		return
 	end
-	if sticks == "act" or sticks == "both" then
+	if pad == "bags" or pad == "takeover" then
+		self:SetBindingClick(true, %q, %q, "Takeover")
+	end
+	if pad == "takeover" then
 		self:SetBindingClick(true, %q, %q)
 	end
-	if sticks == "marks" or sticks == "both" then
-		self:SetBindingClick(true, %q, %q)
-	end
-]]):format(ns.DEFAULT_ACT_KEY, ns.BUTTON_NAME, ns.DEFAULT_MARKS_KEY, ns.MARKS_BUTTON_NAME))
-owner:SetAttribute("_onstate-sticks", [[
+]]):format(ns.TAKEOVER_KEY, ns.MARKS_BUTTON_NAME, ns.CAST_KEY, ns.BUTTON_NAME))
+owner:SetAttribute("_onstate-pad", [[
 	self:RunAttribute("_apply", newstate)
 ]])
 owner:SetAttribute("_onstate-fight", [[
 	if newstate == "combat" then
 		self:GetFrameRef("clicker"):Hide()
 	end
-	self:RunAttribute("_apply", self:GetAttribute("state-sticks"))
+	self:RunAttribute("_apply", self:GetAttribute("state-pad"))
 ]])
 RegisterStateDriver(owner, "fight", "[combat]combat;peace")
 
--- Every bag open and close reapplies: log a line only when the stick state changes.
-local stickState
-local function SticksChanged(state)
-	local changed = state ~= stickState
-	stickState = state
-	return changed
-end
+-- Every bag open and close reapplies: log a line only when the pad keys change.
+local padState
 
-local function ApplyBindings()
+-- Controller style with the bags open: the right stick, and A while the takeover lasts and the cursor is on a bag item.
+-- On the bag bar's buttons A stays Blizzard's. Only a change is applied, as the cursor's every move asks.
+function ApplyBindings()
 	if InCombatLockdown() then
 		return
 	end
-	if not (toolkit.IsGamepadUI() and ns.BagsOpen()) then
-		local reason = toolkit.IsGamepadUI() and "bags_closed" or "not_controller_style"
-		owner:SetAttribute("state-sticks", "none")
-		if SticksChanged(reason) then
-			toolkit:Trace(ns.module, "stick keys off", "reason", reason)
-		end
-		return
+	local pad = "none"
+	if toolkit.IsGamepadUI() and ns.BagsOpen() then
+		pad = ns.TakeoverOn() and ns.TargetSlot() and "takeover" or "bags"
 	end
-	-- A keyboard key bound at a computer is in the same saved set, and leaves the controller without one: only pad keys count.
-	local act = #toolkit.KeysHere(GetBindingKey(ns.BINDING)) == 0
-	local marks = #toolkit.KeysHere(GetBindingKey(ns.MARKS_BINDING)) == 0
-	-- Each borrowed stick press is told once, the first time it is taken (toolkit standards, "Game settings").
-	owner:SetAttribute("state-sticks", act and marks and "both" or act and "act" or marks and "marks" or "none")
-	if marks then
-		toolkit:SayOnce(ns.module, ns.db, "marksStickTold", ns.voice.marksStick)
-	end
-	if act then
-		toolkit:SayOnce(ns.module, ns.db, "actStickTold", ns.voice.actStick)
-	end
-	-- A stick is false where the player bound a pad key of their own.
-	if SticksChanged(tostring(act) .. tostring(marks)) then
-		toolkit:Trace(ns.module, "stick keys on", "use_stick", act, "marks_stick", marks)
+	if pad ~= padState then
+		padState = pad
+		owner:SetAttribute("state-pad", pad)
+		toolkit:Trace(ns.module, "pad keys", "state", pad)
+	elseif pad == "takeover" then
+		-- The bags' footer binds A again on every cursor move (PromptedBindingFooter.lua, Refresh on
+		-- SelectedButtonUpdated), so A is bound again after it.
+		owner:Execute([[ self:RunAttribute("_apply", self:GetAttribute("state-pad")) ]])
 	end
 end
 
--- Our own overrides fire UPDATE_BINDINGS too: reapply only when the player's keys changed.
-local boundKeys
-local function BindingsChanged()
-	local keys = table.concat({ tostringall(GetBindingKey(ns.BINDING)) }, " ") .. "|"
-		.. table.concat({ tostringall(GetBindingKey(ns.MARKS_BINDING)) }, " ")
-	if keys ~= boundKeys then
-		boundKeys = keys
-		ApplyBindings()
-	end
-end
-
--- A frame later, once the opened or closed bag has settled into IsAnyBagOpen. Closing the bags ends an Alt hold.
+-- A frame later, once the opened or closed bag has settled. Closing the bags ends an Alt hold.
 local function Later()
 	RunNextFrame(function()
 		ApplyBindings()
@@ -300,6 +293,9 @@ events = toolkit:EventFrame(ns.module, {
 		ns.InitMarks()
 		EventRegistry:RegisterCallback("ContainerFrame.OpenBag", Later, events)
 		EventRegistry:RegisterCallback("ContainerFrame.CloseBag", Later, events)
+		-- Every cursor move, the d-pad's, the stick's and the bags' own on opening, goes through SelectButton. A hook runs
+		-- after it and leaves Blizzard's state untouched.
+		hooksecurefunc(SmartNavigation, "SelectButton", ApplyBindings)
 	end,
 	-- Leaving combat: Clear and the bindings may have been skipped, and the bags may have changed.
 	PLAYER_REGEN_ENABLED = function()
@@ -320,6 +316,5 @@ events = toolkit:EventFrame(ns.module, {
 			ModifiersChanged()
 		end
 	end,
-	UPDATE_BINDINGS = BindingsChanged,
 	INPUT_DEVICE_INTERFACE_TRANSITION = ApplyBindings,
 })

@@ -33,7 +33,7 @@ local function press(ns, marksOn)
 end
 
 describe("use key", function()
-	-- A stray right stick press with the bags open started Disenchant on an unmarked item.
+	-- A stray use key press with the bags open started Disenchant on an unmarked item.
 	it("does nothing while the marks are off", function()
 		local attributes = press(load(), false)
 		assert.is_nil(attributes.type)
@@ -197,15 +197,15 @@ describe("Disenchant", function()
 	end
 end)
 
--- A key bound at a keyboard is in the same saved set, and took the stick press from a controller player who had no other.
--- A binding change runs Blizzard's UPDATE_BINDINGS handlers inside the code that made it. The sticks are asked of the
+-- A binding change runs Blizzard's UPDATE_BINDINGS handlers inside the code that made it. The pad keys are asked of the
 -- owner frame's state, whose snippet makes the call.
-describe("stick presses", function()
+describe("pad keys", function()
 	for _, case in ipairs({
-		{ "are both taken with no key bound", sticks = "both" },
-		{ "are both taken with only a keyboard key bound", bound = "SHIFT-E", sticks = "both" },
-		{ "leave the use stick alone with a pad key bound", bound = "PADPADDLE1", sticks = "marks" },
-		{ "are let go as the bags close", closed = true, sticks = "none" },
+		{ "give the right stick to the takeover with the bags open", pad = "bags" },
+		{ "add A while the takeover lasts", takeover = true, pad = "takeover" },
+		{ "are let go as the bags close", closed = true, pad = "none" },
+		-- A on a bag bar button is Blizzard's.
+		{ "leave A to Blizzard off a bag item", offItem = true, takeover = true, pad = "bags" },
 	}) do
 		it(case[1], function()
 			local real, state, called, kept = CreateFrame, {}, {}, {}
@@ -220,9 +220,9 @@ describe("stick presses", function()
 			rawset(_G, "CreateFrame", real)
 			ns.db = {}
 			ns.BagsOpen = function() return not case.closed end
+			ns.TakeoverOn = function() return case.takeover or false end
+			ns.TargetSlot = function() if not case.offItem then return 0, 1, {} end end
 			for name, value in pairs({
-				GetBindingKey = function(binding) return binding == ns.BINDING and case.bound or nil end,
-				IsBindingForGamePad = function(key) return key:find("PAD", 1, true) ~= nil end,
 				SetOverrideBindingClick = function() called[#called + 1] = "SetOverrideBindingClick" end,
 				ClearOverrideBindings = function() called[#called + 1] = "ClearOverrideBindings" end,
 				InputUtil = { IsGamepadUIEnabled = function() return true end },
@@ -236,7 +236,7 @@ describe("stick presses", function()
 			for name, value in pairs(kept) do rawset(_G, name, value or nil) end
 			-- Fails if addon code calls a binding function itself.
 			assert.same({}, called)
-			assert.equals(case.sticks, state["state-sticks"])
+			assert.equals(case.pad, state["state-pad"])
 		end)
 	end
 end)
@@ -305,7 +305,9 @@ local function takeoverCase(case)
 	ns.clicker.Hide = function() shown = false end
 	ns.clicker.IsShown = function() return shown end
 	ns.RefreshMarks = function() end
-	rawset(_G, "ContainerFrameCombinedBags", { IsShown = function() return case.bagsOpen ~= false end })
+	local hovered = item(3)
+	rawset(_G, "ContainerFrameCombinedBags", { IsShown = function() return case.bagsOpen ~= false end,
+		EnumerateValidItems = function() return ipairs({ item(1), hovered }) end })
 	rawset(_G, "ContainerFrameContainer", { ContainerFrames = {} })
 	ns.toolkit.IsGamepadUI = function() return case.gamepad or false end
 	-- Slot 3 is the hovered item; slot 1 is another item in the same bag, with case.other's action.
@@ -314,13 +316,6 @@ local function takeoverCase(case)
 	local alt, ctrl = false, false
 	rawset(_G, "IsAltKeyDown", function() return alt end)
 	rawset(_G, "IsControlKeyDown", function() return ctrl end)
-	local hovered = item(3)
-	rawset(_G, "ContainerFrameUtil_EnumerateContainerFrames", function()
-		local frame = { IsShown = function() return true end, EnumerateValidItems = function()
-			return ipairs({ item(1), hovered })
-		end }
-		return ipairs({ frame })
-	end)
 	ns.hovered = hovered
 	-- Through the real event, as the client sends it: one key per event, with 1 down or 0 up.
 	local function keys(a, c)
@@ -429,14 +424,14 @@ describe("takeover look", function()
 		end)
 		local ns = load()
 		local valid, invalid = item(1), item(2)
-		rawset(_G, "ContainerFrameCombinedBags", { IsShown = function() return true end })
+		rawset(_G, "ContainerFrameCombinedBags", { IsShown = function() return true end,
+			EnumerateValidItems = function() return ipairs({ valid, invalid }) end })
 		rawset(_G, "ContainerFrameContainer", { ContainerFrames = {} })
-		rawset(_G, "ContainerFrameUtil_EnumerateContainerFrames", function()
-			local frame = { IsShown = function() return true end, EnumerateValidItems = function()
-				return ipairs({ valid, invalid })
-			end }
-			return ipairs({ frame })
-		end)
+		-- The gamepad bags' own button for the backpack, laid among the items.
+		local bagButton = item(0)
+		rawset(_G, "KEYRING_CONTAINER", -2)
+		rawset(_G, "NUM_TOTAL_EQUIPPED_BAG_SLOTS", 5)
+		rawset(_G, "GamepadBagBar", { GetBagButton = function(_, bag) if bag == 0 then return bagButton end end })
 		ns.TargetSlot = function() end
 		-- The stand-in color answers what the marks read from a real one.
 		local action = { type = "spell", value = 1, color = { GetRGB = function() return 1, 1, 1 end } }
@@ -449,13 +444,18 @@ describe("takeover look", function()
 			-- rawget: a stand-in frame answers any unset name with a stub.
 			if rawget(frame, "mouse") and frame:IsShown() then dimmed[frame.target] = true end
 		end
-		return dimmed, valid, invalid
+		return dimmed, valid, invalid, bagButton
 	end
 	-- Fails if the takeover leaves an invalid item clickable, or covers a valid one.
 	it("dims and disables only the invalid item", function()
 		local dimmed, valid, invalid = looks(true)
 		assert.is_true(dimmed[invalid] == true)
 		assert.is_nil(dimmed[valid])
+	end)
+	-- The bag buttons the gamepad bags lay among the items stayed bright in the takeover.
+	it("dims the bags' own buttons", function()
+		local dimmed, _, _, bagButton = looks(true)
+		assert.is_true(dimmed[bagButton] == true)
 	end)
 	-- Fails if the marks key alone starts dimming items.
 	it("the marks key alone dims nothing", function()

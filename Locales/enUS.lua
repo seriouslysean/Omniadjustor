@@ -17,6 +17,3 @@ L["Bag Takeover"] = true
 -- The keys' names are the client's own (CTRL_KEY_TEXT, ALT_KEY_TEXT), the same on every platform.
 L["Press %s and %s together to start and end the takeover, instead of holding %s."] = true
 L["Show your keys and the selected item's action"] = true
-L["clicks and whirs"] = true
-L["Servo-balancers tuned! Marking usable items while the bags are open!"] = true
-L["Servo-balancers calibrated! Using the selected item while the bags are open!"] = true

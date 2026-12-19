@@ -24,7 +24,6 @@ local UNSELECTED_ALPHA = 0.3
 -- action (false for none) since the last change to the bags, the spells or the skills.
 local overlays = setmetatable({}, { __mode = "k" })
 local actions = setmetatable({}, { __mode = "k" })
-local hooked = setmetatable({}, { __mode = "k" })
 local marksOn = false
 -- The takeover: the bags work for Omniadjustor. Valid items keep their colored marks, every other slot is dimmed and
 -- takes no click. markedBefore is whether the marks key had them on, so leaving the takeover puts that back.
@@ -37,19 +36,26 @@ local DIM_ALPHA = 0.8
 -- The item button that glows in full: the hovered or selected one.
 local selected
 
--- Blizzard's IsAnyBagOpen builds its list of bag frames on first use (ContainerFrame.lua, InitializeEnumerateContainerFrames),
--- and the gamepad UI empties that list as it starts. Built first from addon code, the list is tainted, and the gamepad
--- bindings made from it later are too. The frames are read directly.
-function ns.BagsOpen()
+-- Blizzard's bag queries (IsAnyBagOpen, ContainerFrameUtil_EnumerateContainerFrames, ContainerFrameUtil_GetItemButtonAndContainer)
+-- build one list of bag frames on first use (ContainerFrame.lua, InitializeEnumerateContainerFrames), and the gamepad UI
+-- empties that list as it starts. Built first from addon code, the list is tainted, and the gamepad bindings made from it
+-- later are too. The frames are read directly.
+local shownFrames = {}
+function ns.ShownBagFrames()
+	wipe(shownFrames)
 	if ContainerFrameCombinedBags:IsShown() then
-		return true
+		shownFrames[1] = ContainerFrameCombinedBags
 	end
 	for _, frame in ipairs(ContainerFrameContainer.ContainerFrames) do
 		if frame:IsShown() then
-			return true
+			shownFrames[#shownFrames + 1] = frame
 		end
 	end
-	return false
+	return shownFrames
+end
+
+function ns.BagsOpen()
+	return #ns.ShownBagFrames() > 0
 end
 
 -- Blizzard's template ties its OnHide to a call that can restart the loop (ActionButtonSpellAlerts.xml), so the
@@ -147,6 +153,20 @@ local function MarkButton(itemButton)
 	end
 end
 
+-- The gamepad bags lay each bag's own button among the items (ContainerFrame.lua, GamepadBagBar:GetBagButton), the key
+-- ring's too. The takeover acts on none of them, so they are dimmed. A and Y on them stay Blizzard's.
+local function DimBagButtons()
+	if not GamepadBagBar then
+		return
+	end
+	for bag = KEYRING_CONTAINER, NUM_TOTAL_EQUIPPED_BAG_SLOTS do
+		local bagButton = GamepadBagBar:GetBagButton(bag)
+		if bagButton then
+			DimButton(bagButton, nil)
+		end
+	end
+end
+
 -- No overlay or cover left on a button that is gone: a closed bag, or a button Blizzard released to its pool.
 local function Sweep()
 	for itemButton, overlay in pairs(overlays) do
@@ -169,14 +189,13 @@ function ns.RefreshMarks()
 	selected = select(3, ns.TargetSlot())
 	Sweep()
 	if marksOn then
-		for _, frame in ContainerFrameUtil_EnumerateContainerFrames() do
-			if frame:IsShown() then
-				for _, itemButton in frame:EnumerateValidItems() do
-					MarkButton(itemButton)
-				end
+		for _, frame in ipairs(ns.ShownBagFrames()) do
+			for _, itemButton in frame:EnumerateValidItems() do
+				MarkButton(itemButton)
 			end
 		end
 	end
+	DimBagButtons()
 	ns.PlaceClicker(ns.hovered)
 	--@debug@
 	ns.toolkit:Time(ns.module, "marks", started)
@@ -215,13 +234,11 @@ end
 
 -- Whether any item in the open bags has an action now, so Alt starts no takeover where every slot would be dimmed.
 function ns.AnyAction()
-	for _, frame in ContainerFrameUtil_EnumerateContainerFrames() do
-		if frame:IsShown() then
-			for _, itemButton in frame:EnumerateValidItems() do
-				local action = itemButton:IsVisible() and ns.ActionFor(itemButton:GetBagID(), itemButton:GetID())
-				if action and not action.greyed then
-					return true
-				end
+	for _, frame in ipairs(ns.ShownBagFrames()) do
+		for _, itemButton in frame:EnumerateValidItems() do
+			local action = itemButton:IsVisible() and ns.ActionFor(itemButton:GetBagID(), itemButton:GetID())
+			if action and not action.greyed then
+				return true
 			end
 		end
 	end
@@ -249,31 +266,6 @@ function ns.SetTakeover(on)
 	end
 	wipe(actions)
 	ns.RefreshMarks()
-end
-
--- A bag frame redrew its items (new contents, a sort, buttons reused for other slots): read that frame's items
--- again, and only those. Blizzard redraws each changed bag in turn, so a full pass here would run once per bag.
-local function ItemsUpdated(frame)
-	if not marksOn then
-		return
-	end
-	Sweep()
-	for _, itemButton in frame:EnumerateValidItems() do
-		actions[itemButton] = nil
-		MarkButton(itemButton)
-	end
-	ns.PlaceClicker(ns.hovered)
-end
-
--- Each container frame copies its mixin's methods when it is made (CreateFromMixins), so the hook goes on
--- every frame, not on ContainerFrameMixin. Frames are hooked once, when bags first open.
-local function HookFrames()
-	for _, frame in ContainerFrameUtil_EnumerateContainerFrames() do
-		if not hooked[frame] then
-			hooked[frame] = true
-			hooksecurefunc(frame, "UpdateItems", ItemsUpdated)
-		end
-	end
 end
 
 -- What an item's action depends on changed: read every item again, once for a burst (a loot or a move sends
@@ -304,7 +296,10 @@ function ns.InitMarks()
 	if SmartNavigation and SmartNavigation.RegisterCallback then
 		SmartNavigation:RegisterCallback("SelectedButtonUpdated", ns.SelectionChanged, ns)
 	end
-	EventRegistry:RegisterCallback("ContainerFrame.OpenBag", HookFrames, ns)
+	-- An opened bag may hand its item buttons to other slots (ContainerFrame.lua, UpdateItemSlots), so its items are read
+	-- again. Contents changes come by event. No Blizzard bag method is hooked: a hook on a frame's own method taints the
+	-- combined bag's update, and the gamepad bindings made in it (seen on the Deck, build 71427).
+	EventRegistry:RegisterCallback("ContainerFrame.OpenBag", function() Refresh() end, ns)
 	-- A closed bag's overlays go at once; closing the last bag turns the marks off, so they never wait unseen
 	-- for the next open.
 	EventRegistry:RegisterCallback("ContainerFrame.CloseBag", function()

@@ -20,7 +20,6 @@ Libs\JigBoltgripToolkit\Work.lua
 Locales\enUS.lua
 
 Core.lua
-Voice.lua
 Data\Seed.lua
 Actions.lua
 Marks.lua
