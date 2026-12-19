@@ -17,6 +17,8 @@ local CHARACTER_DEFAULTS = { allowEpics = false, allowItemSets = false, takeover
 EventUtil.ContinueOnAddOnLoaded(addonName, function()
 	ns.db, ns.charDB = ns.toolkit:LoadSaved(ns.module, addonName .. "DB", { schema = SCHEMA, migrations = MIGRATIONS,
 		defaults = {}, character = addonName .. "CharDB", characterDefaults = CHARACTER_DEFAULTS })
+	-- Listed at load, so the toolkit's Once-Only Lines reset clears it before the takeover ever starts.
+	ns.toolkit:RememberOnce(ns.module, ns.db, "takeoverTold")
 end)
 
 -- Called at login, once the client has read Bindings.xml.

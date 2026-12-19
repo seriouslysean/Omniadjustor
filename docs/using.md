@@ -11,7 +11,7 @@ Disenchant, pick locks and read scrolls straight from your bags, with a controll
 
 ## Setup
 
-On a controller, nothing to set up: with your bags open, press the left stick to show marks and the right stick to use the marked item.
+On a controller, open your bags and press the right stick. Items Omniadjustor can act on keep their glow and the rest dims. Press A on a glowing item to act on it. Press the right stick again, or close the bags, to stop.
 
 On a keyboard, bind both keys under Settings → AddOns → Jig Boltgrip's Toolkit → Omniadjustor, or under Keybindings → Jig Boltgrip's Toolkit.
 

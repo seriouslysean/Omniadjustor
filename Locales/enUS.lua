@@ -14,6 +14,8 @@ L["Disenchant Item Sets"] = true
 L["Lets your use key disenchant pieces of item sets."] = true
 L["An epic in an item set also needs Disenchant Epics."] = true
 L["Bag Takeover"] = true
+L["clicks and whirs"] = true
+L["Servo-balancers tuned! Augmenting visual acuity of usable items!"] = true
 -- The keys' names are the client's own (CTRL_KEY_TEXT, ALT_KEY_TEXT), the same on every platform.
 L["Press %s and %s together to start and end the takeover, instead of holding %s."] = true
 L["Show your keys and the selected item's action"] = true

@@ -298,7 +298,7 @@ end
 
 local function takeoverCase(case)
 	local ns = load()
-	ns.charDB = { takeoverToggle = case.toggle or false }
+	ns.charDB, ns.db = { takeoverToggle = case.toggle or false }, {}
 	local attributes, shown = {}, false
 	ns.clicker.SetAttribute = function(_, key, value) attributes[key] = value end
 	ns.clicker.Show = function() shown = true end
@@ -336,7 +336,7 @@ local function takeoverCase(case)
 	else
 		keys(true, false)
 	end
-	result.on, result.shown = ns.TakeoverOn(), shown
+	result.on, result.shown, result.told = ns.TakeoverOn(), shown, ns.db.takeoverTold
 	if shown then
 		-- The bag closes, or Blizzard gives the button to another slot, while Alt is still held.
 		if case.closed then hovered.IsVisible = function() return false end end
@@ -355,6 +355,12 @@ describe("takeover", function()
 		local result = takeoverCase({ action = ns.ACTIONS.disenchant })
 		assert.is_true(result.on)
 		assert.is_false(result.onAfterRelease)
+	end)
+	-- Fails if the first takeover says nothing, or the line is said where none starts.
+	it("says its line the first time it starts", function()
+		local ns = load()
+		assert.is_true(takeoverCase({ action = ns.ACTIONS.disenchant }).told)
+		assert.is_nil(takeoverCase({ action = false }).told)
 	end)
 	-- Fails if Press to Toggle ends the takeover as the keys come up, or never starts it.
 	it("with Press to Toggle, Ctrl and Alt together start it and it stays", function()

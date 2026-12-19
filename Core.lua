@@ -196,6 +196,9 @@ function SetTakeover(on)
 		return
 	end
 	ns.SetTakeover(on)
+	if ns.TakeoverOn() then
+		toolkit:SayOnce(ns.module, ns.db, "takeoverTold", ns.voice.takeover)
+	end
 	toolkit:Trace(ns.module, "takeover", "on", ns.TakeoverOn(), "toggle", ns.charDB and ns.charDB.takeoverToggle or false)
 	ns.PlaceClicker(ns.TakeoverOn() and ns.hovered or nil)
 	ApplyBindings()
