@@ -99,7 +99,7 @@ button:SetScript("PreClick", function(self, _, down)
 end)
 button:SetScript("PostClick", PostClick)
 
-local SetTakeover, ApplyBindings
+local SetTakeover, ApplyBindings, OnPortrait
 
 -- The marks key needs no secure action: showing marks is plain UI. The right stick clicks the same button with its own
 -- button name, so the takeover needs no global of its own.
@@ -281,6 +281,17 @@ owner:SetAttribute("_onstate-fight", [[
 ]])
 RegisterStateDriver(owner, "fight", "[combat]combat;peace")
 
+-- The bag frame's own portrait button holds Blizzard's cleanup and bag settings (ContainerFrame.xml, PortraitButton). It
+-- carries the bag buttons' context, and is never dimmed, so the takeover leaves it Blizzard's.
+function OnPortrait()
+	local current = SmartNavigation:GetCurrentButton()
+	if not current or current:IsForbidden() then
+		return false
+	end
+	local parent = current:GetParent()
+	return parent ~= nil and parent.PortraitButton == current
+end
+
 -- Every bag open and close reapplies: log a line only when the pad keys change.
 local padState
 
@@ -295,7 +306,7 @@ function ApplyBindings(retake)
 	local pad = "none"
 	local context = toolkit.IsGamepadUI() and SmartNavigation:GetCurrentButtonContext()
 	if (context == ns.ITEM_CONTEXT or context == BAG_CONTEXT) and ns.BagsOpen() then
-		pad = ns.TakeoverOn() and "takeover" or "bags"
+		pad = ns.TakeoverOn() and not OnPortrait() and "takeover" or "bags"
 	end
 	if pad ~= padState then
 		padState = pad

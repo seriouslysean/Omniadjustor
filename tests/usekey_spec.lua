@@ -218,13 +218,18 @@ describe("pad keys", function()
 		ns.BagsOpen = function() return not case.closed end
 		ns.TakeoverOn = function() return case.takeover or false end
 		local footer = { Refresh = function() end }
+		-- The cursor's button, the bag frame's portrait or another, by its parent.
+		local frame = {}
+		local current = { IsForbidden = function() return false end, GetParent = function() return frame end }
+		if case.portrait then frame.PortraitButton = current end
 		for name, value in pairs({
 			SetOverrideBindingClick = function() called[#called + 1] = "SetOverrideBindingClick" end,
 			ClearOverrideBindings = function() called[#called + 1] = "ClearOverrideBindings" end,
 			InputUtil = { IsGamepadUIEnabled = function() return true end },
 			InCombatLockdown = function() return false end,
 			SmartNavigation = { SelectButton = function() end, RegisterCallback = function() end,
-				GetCurrentButtonContext = function() return case.context end },
+				GetCurrentButtonContext = function() return case.context end,
+				GetCurrentButton = function() return current end },
 			ContainerFrameCombinedBags = { gamepadFooter = footer, IsShown = function() return not case.closed end },
 			-- The client's hook on a method: the method first, then the hook. A global function's hook is not modeled.
 			hooksecurefunc = function(target, method, hook)
@@ -255,6 +260,9 @@ describe("pad keys", function()
 		-- X on a dimmed bag button collapsed the bag during the takeover.
 		{ "take every face button on a bag button in the takeover", context = BAG, takeover = true, pad = "takeover" },
 		{ "leave a bag button to Blizzard outside the takeover", context = BAG, pad = "bags" },
+		-- Y on the portrait opens Blizzard's cleanup and bag settings.
+		{ "leave the bag frame's portrait to Blizzard in the takeover", context = BAG, portrait = true, takeover = true,
+			pad = "bags" },
 		-- Another window beside the bags may bind the right stick press itself.
 		{ "leave both to Blizzard outside the bags", context = nil, takeover = true, pad = "none" },
 	}) do
@@ -459,7 +467,7 @@ end)
 
 -- The real marks on one valid and one invalid item: only the invalid one is dimmed, and only during the takeover.
 describe("takeover look", function()
-	local function looks(takeover)
+	local function looks(takeover, cursorBag)
 		local covers = {}
 		local real = CreateFrame
 		rawset(_G, "CreateFrame", function(...)
@@ -471,6 +479,10 @@ describe("takeover look", function()
 			frame.Hide = function() visible = false end
 			frame.IsShown = function() return visible end
 			frame.EnableMouse = function(_, on) frame.mouse = on end
+			frame.CreateTexture = function()
+				return { SetAllPoints = function() end, SetColorTexture = function() end,
+					SetAlpha = function(_, alpha) frame.alpha = alpha end }
+			end
 			covers[#covers + 1] = frame
 			return frame
 		end)
@@ -481,6 +493,7 @@ describe("takeover look", function()
 		rawset(_G, "ContainerFrameContainer", { ContainerFrames = {} })
 		-- The gamepad bags' own button for the backpack, laid among the items.
 		local bagButton = item(0)
+		bagButton.buttonContext = "ButtonContext_OpenBagDropdownSettings"
 		rawset(_G, "KEYRING_CONTAINER", -2)
 		rawset(_G, "NUM_TOTAL_BAG_FRAMES", 5)
 		rawset(_G, "GamepadBagBar", { GetBagButton = function(_, bag) if bag == 0 then return bagButton end end })
@@ -489,25 +502,37 @@ describe("takeover look", function()
 		local action = { type = "spell", value = 1, color = { GetRGB = function() return 1, 1, 1 end } }
 		ns.ActionFor = function(_, slot) return slot == 1 and action or nil end
 		if takeover then ns.MarkTakeover(true) else ns.ToggleMarks() end
+		if cursorBag then
+			-- The gamepad cursor rests on the backpack's own button.
+			ns.toolkit.IsGamepadUI = function() return true end
+			rawset(_G, "SmartNavigation", { GetCurrentButton = function() return bagButton end })
+			ns.SelectionChanged()
+		end
 		-- The covers are made on first use, so the stand-in stays until the marks are drawn.
 		rawset(_G, "CreateFrame", real)
 		local dimmed = {}
 		for _, frame in ipairs(covers) do
-			-- rawget: a stand-in frame answers any unset name with a stub.
-			if rawget(frame, "mouse") and frame:IsShown() then dimmed[frame.target] = true end
+			-- rawget: a stand-in frame answers any unset name with a stub. The value is the shade's alpha.
+			if rawget(frame, "mouse") and frame:IsShown() then dimmed[frame.target] = rawget(frame, "alpha") end
 		end
 		return dimmed, valid, invalid, bagButton
 	end
 	-- Fails if the takeover leaves an invalid item clickable, or covers a valid one.
 	it("dims and disables only the invalid item", function()
 		local dimmed, valid, invalid = looks(true)
-		assert.is_true(dimmed[invalid] == true)
+		assert.equals(0.8, dimmed[invalid])
 		assert.is_nil(dimmed[valid])
 	end)
 	-- The bag buttons the gamepad bags lay among the items stayed bright in the takeover.
 	it("dims the bags' own buttons", function()
 		local dimmed, _, _, bagButton = looks(true)
-		assert.is_true(dimmed[bagButton] == true)
+		assert.equals(0.8, dimmed[bagButton])
+	end)
+	-- Blizzard's bag highlight showed through the dim on the bag's items while the cursor rested on the bag's button.
+	it("covers a lit bag's items in full", function()
+		local dimmed, _, invalid, bagButton = looks(true, true)
+		assert.equals(1, dimmed[invalid])
+		assert.equals(0.8, dimmed[bagButton])
 	end)
 	-- Fails if the marks key alone starts dimming items.
 	it("the marks key alone dims nothing", function()
