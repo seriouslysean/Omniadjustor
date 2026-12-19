@@ -196,16 +196,33 @@ local function ModifiersChanged()
 	end
 end
 
--- Overrides belong to this frame, so clearing them never touches another addon's. A fight can start with
--- the bags open, and then only restricted code can drop the stick keys: the state driver does it as combat
--- starts, and PLAYER_REGEN_ENABLED puts them back.
+-- Overrides belong to this frame, so clearing them never touches another addon's. With these binding calls made from addon
+-- code, the gamepad UI's next press was blocked on the Deck, and with them off it was not. Every change runs in this frame's
+-- snippets, which run securely even when addon code sets the attribute (RestrictedExecution.lua, CallRestrictedClosure). A
+-- fight drops the stick keys as it starts, and its end puts back the ones set before it.
 local owner = CreateFrame("Frame", nil, UIParent, "SecureHandlerStateTemplate")
 owner:SetFrameRef("clicker", clicker)
+owner:SetAttribute("_apply", ([[
+	local sticks = ...
+	self:ClearBindings()
+	if self:GetAttribute("state-fight") == "combat" then
+		return
+	end
+	if sticks == "act" or sticks == "both" then
+		self:SetBindingClick(true, %q, %q)
+	end
+	if sticks == "marks" or sticks == "both" then
+		self:SetBindingClick(true, %q, %q)
+	end
+]]):format(ns.DEFAULT_ACT_KEY, ns.BUTTON_NAME, ns.DEFAULT_MARKS_KEY, ns.MARKS_BUTTON_NAME))
+owner:SetAttribute("_onstate-sticks", [[
+	self:RunAttribute("_apply", newstate)
+]])
 owner:SetAttribute("_onstate-fight", [[
 	if newstate == "combat" then
-		self:ClearBindings()
 		self:GetFrameRef("clicker"):Hide()
 	end
+	self:RunAttribute("_apply", self:GetAttribute("state-sticks"))
 ]])
 RegisterStateDriver(owner, "fight", "[combat]combat;peace")
 
@@ -221,9 +238,9 @@ local function ApplyBindings()
 	if InCombatLockdown() then
 		return
 	end
-	ClearOverrideBindings(owner)
 	if not (toolkit.IsGamepadUI() and ns.BagsOpen()) then
 		local reason = toolkit.IsGamepadUI() and "bags_closed" or "not_controller_style"
+		owner:SetAttribute("state-sticks", "none")
 		if SticksChanged(reason) then
 			toolkit:Trace(ns.module, "stick keys off", "reason", reason)
 		end
@@ -233,12 +250,11 @@ local function ApplyBindings()
 	local act = #toolkit.KeysHere(GetBindingKey(ns.BINDING)) == 0
 	local marks = #toolkit.KeysHere(GetBindingKey(ns.MARKS_BINDING)) == 0
 	-- Each borrowed stick press is told once, the first time it is taken (toolkit standards, "Game settings").
+	owner:SetAttribute("state-sticks", act and marks and "both" or act and "act" or marks and "marks" or "none")
 	if marks then
-		SetOverrideBindingClick(owner, true, ns.DEFAULT_MARKS_KEY, ns.MARKS_BUTTON_NAME)
 		toolkit:SayOnce(ns.module, ns.db, "marksStickTold", ns.voice.marksStick)
 	end
 	if act then
-		SetOverrideBindingClick(owner, true, ns.DEFAULT_ACT_KEY, ns.BUTTON_NAME)
 		toolkit:SayOnce(ns.module, ns.db, "actStickTold", ns.voice.actStick)
 	end
 	-- A stick is false where the player bound a pad key of their own.

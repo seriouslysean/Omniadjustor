@@ -198,30 +198,45 @@ describe("Disenchant", function()
 end)
 
 -- A key bound at a keyboard is in the same saved set, and took the stick press from a controller player who had no other.
+-- With the binding calls made from addon code, the gamepad UI's next press was blocked. The sticks are asked of the owner
+-- frame's state, whose snippet makes the call.
 describe("stick presses", function()
 	for _, case in ipairs({
-		{ "are both taken with no key bound", both = true },
-		{ "are both taken with only a keyboard key bound", bound = "SHIFT-E", both = true },
-		{ "leave the use stick alone with a pad key bound", bound = "PADPADDLE1" },
+		{ "are both taken with no key bound", sticks = "both" },
+		{ "are both taken with only a keyboard key bound", bound = "SHIFT-E", sticks = "both" },
+		{ "leave the use stick alone with a pad key bound", bound = "PADPADDLE1", sticks = "marks" },
+		{ "are let go as the bags close", closed = true, sticks = "none" },
 	}) do
 		it(case[1], function()
-			local ns, taken, kept = load(), {}, {}
+			local real, state, called, kept = CreateFrame, {}, {}, {}
+			rawset(_G, "CreateFrame", function(kind, name, parent, template, ...)
+				local frame = real(kind, name, parent, template, ...)
+				if template == "SecureHandlerStateTemplate" then
+					frame.SetAttribute = function(_, key, value) state[key] = value end
+				end
+				return frame
+			end)
+			local ns = load()
+			rawset(_G, "CreateFrame", real)
 			ns.db = {}
-			ns.BagsOpen = function() return true end
+			ns.BagsOpen = function() return not case.closed end
 			for name, value in pairs({
 				GetBindingKey = function(binding) return binding == ns.BINDING and case.bound or nil end,
 				IsBindingForGamePad = function(key) return key:find("PAD", 1, true) ~= nil end,
-				SetOverrideBindingClick = function(_, _, key) taken[key] = true end,
+				SetOverrideBindingClick = function() called[#called + 1] = "SetOverrideBindingClick" end,
+				ClearOverrideBindings = function() called[#called + 1] = "ClearOverrideBindings" end,
 				InputUtil = { IsGamepadUIEnabled = function() return true end },
 				InCombatLockdown = function() return false end,
 			}) do
 				kept[name] = rawget(_G, name) or false
 				rawset(_G, name, value)
 			end
+			client.Fire("PLAYER_LOGIN")
 			client.Fire("PLAYER_REGEN_ENABLED")
 			for name, value in pairs(kept) do rawset(_G, name, value or nil) end
-			assert.is_true(taken[ns.DEFAULT_MARKS_KEY])
-			assert.equals(case.both, taken[ns.DEFAULT_ACT_KEY])
+			-- Fails if addon code calls a binding function itself.
+			assert.same({}, called)
+			assert.equals(case.sticks, state["state-sticks"])
 		end)
 	end
 end)
