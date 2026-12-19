@@ -46,6 +46,7 @@ function ns.InitSettings()
 			{ kind = "keybinding", binding = ns.MARKS_BINDING },
 			{ kind = "keybinding", binding = ns.BINDING },
 		} },
+		ns.testMarksSection, -- Troubleshooting.lua, a working build only
 	})
 	toolkit:RegisterCommands(module, ns.commands)
 	toolkit:FinishModule(module)

@@ -45,6 +45,19 @@ describe("use key", function()
 		assert.equals("spell", attributes.type)
 		assert.equals(ns.ACTIONS.disenchant.value, attributes.spell)
 	end)
+	-- Test Marks paints stand-ins on items no spell is for; a cast from one would act on the wrong item.
+	it("casts nothing for a Test Marks stand-in", function()
+		local ns = load()
+		local attributes = {}
+		ns.button.SetAttribute = function(_, key, value) attributes[key] = value end
+		ns.MarksOn = function() return true end
+		ns.TargetSlot = function() return 0, 1 end
+		ns.ActionFor = function() return { key = "test_disenchant", test = true, type = "spell", value = 13262 } end
+		rawset(_G, "InCombatLockdown", function() return false end)
+		ns.button:GetScript("PreClick")(ns.button)
+		assert.is_nil(attributes.type)
+		assert.is_nil(attributes.spell)
+	end)
 end)
 
 -- The real ActionFor on one weapon in bag 0 slot 1 (a green of item level 20 unless the case says otherwise), on a

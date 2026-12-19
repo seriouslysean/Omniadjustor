@@ -65,7 +65,7 @@ end
 
 -- The action for the item in this slot, or nil and the reason; ns.GREYED and the reason for an item shown but
 -- refused. Equipment set items and items being moved are left alone.
-function ns.ActionFor(bag, slot)
+local function ActionFor(bag, slot)
 	local info = C_Container.GetContainerItemInfo(bag, slot)
 	if not info or info.isLocked then
 		return nil, info and "item busy" or "empty slot"
@@ -124,4 +124,13 @@ function ns.ActionFor(bag, slot)
 		end
 	end
 	return nil, "no action for this item"
+end
+
+-- A working build's Test Marks gives an item with no action a stand-in (Troubleshooting.lua).
+function ns.ActionFor(bag, slot)
+	local action, reason = ActionFor(bag, slot)
+	if action or not ns.TestAction then
+		return action, reason
+	end
+	return ns.TestAction(bag, slot, reason)
 end

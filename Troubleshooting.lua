@@ -66,8 +66,50 @@ function ns.module.state()
 	return unpack(pairsList)
 end
 
+-- Test Marks gives every item with no action a stand-in from its item class, in the real action's color, so the marks,
+-- the takeover and where a click lands can be checked on any character. A stand-in casts nothing; its press is logged.
+local STAND_INS = {
+	[Enum.ItemClass.Weapon] = "disenchant",
+	[Enum.ItemClass.Armor] = "disenchant",
+	[Enum.ItemClass.Miscellaneous] = "pickLock",
+	[Enum.ItemClass.Consumable] = "comprehend",
+	[Enum.ItemClass.Recipe] = "comprehend",
+}
+local standIns = {}
+for class, key in pairs(STAND_INS) do
+	standIns[class] = { key = "test_" .. key, test = true, color = ns.ACTIONS[key].color }
+end
+
+local function TestAction(bag, slot, reason)
+	local info = C_Container.GetContainerItemInfo(bag, slot)
+	if not info or info.isLocked or C_Container.GetContainerItemEquipmentSetInfo(bag, slot) then
+		return nil, reason
+	end
+	local class = select(6, C_Item.GetItemInfoInstant(info.itemID))
+	if class == Enum.ItemClass.Questitem then
+		return ns.GREYED, "test marks, quest item"
+	end
+	return standIns[class], standIns[class] and "test marks" or reason
+end
+
+local function TestMarks(on)
+	ns.TestAction = on and TestAction or nil
+	toolkit:Trace(ns.module, "test marks", "on", on)
+	ns.RefreshItems()
+end
+
+if not toolkit.IsTester(ns.module) then
+	ns.testMarksSection = { heading = "Working Build", place = "working", rows = {
+		{ kind = "checkbox", key = "testMarks", label = "Test Marks", default = false, onChange = TestMarks,
+			tooltip = "Mark every item with no action in a stand-in action's color. A click casts nothing." },
+	} }
+end
+
 -- Started by Core.lua at login, after the options.
 function ns.StartWorkingLog()
 	toolkit:StartLog(ns.module, ns.db, handlers)
+	if ns.charDB.testMarks then
+		ns.TestAction = TestAction
+	end
 end
 --@end-debug@

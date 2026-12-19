@@ -26,6 +26,7 @@
 - `/omniadjustor help` lists them, and a tagged build has none.
 - `/boltgrip log` shows each addon's run, `log all` the last lines, and `log clear` empties them.
 - A working build logs each press with its action and reason, marks changes, stick keys, the game's error lines and casts.
+- Check Test Marks, under Working Build in the options, to give each item with no action a stand-in by item class. Weapons and armor take Disenchant, miscellaneous items Pick Lock, consumables and recipes Comprehend. Quest items show grey. A stand-in casts nothing, and its press is logged.
 
 ## Tools
 

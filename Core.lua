@@ -68,7 +68,7 @@ local function Prepare(self, bag, slot, down, via)
 	-- One press runs this twice, down and up, and only one of them acts (SecureActionButton_OnClick).
 	toolkit:Trace(ns.module, "press", "via", via, "down", down, "bag", bag, "slot", slot, "action", action and action.key,
 		"value", action and action.value, "reason", reason)
-	if not action or action.greyed then
+	if not action or action.greyed or action.test then
 		return
 	end
 	self:SetAttribute("type", action.type)
