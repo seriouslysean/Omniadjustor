@@ -343,5 +343,10 @@ events = toolkit:EventFrame(ns.module, {
 			ModifiersChanged()
 		end
 	end,
-	INPUT_DEVICE_INTERFACE_TRANSITION = ApplyBindings,
+	-- Each style starts and ends the takeover its own way, so a switch ends it: Alt released on a controller, or the right
+	-- stick unbound on a keyboard, would leave it on.
+	INPUT_DEVICE_INTERFACE_TRANSITION = function()
+		SetTakeover(false)
+		ApplyBindings()
+	end,
 })

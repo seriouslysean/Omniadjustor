@@ -523,3 +523,26 @@ describe("target slot", function()
 		end)
 	end
 end)
+
+-- A takeover started on a controller stayed on after a switch to keyboard and mouse, with Alt not held.
+describe("interface switch", function()
+	it("ends the takeover", function()
+		local real, named = CreateFrame, {}
+		rawset(_G, "CreateFrame", function(kind, name, ...)
+			local frame = real(kind, name, ...)
+			if name then named[name] = frame end
+			return frame
+		end)
+		local ns = load()
+		rawset(_G, "CreateFrame", real)
+		ns.db, ns.charDB = {}, {}
+		ns.BagsOpen = function() return true end
+		ns.AnyAction = function() return true end
+		ns.RefreshMarks = function() end
+		local marks = named[ns.MARKS_BUTTON_NAME]
+		marks:GetScript("OnClick")(marks, "Takeover", true)
+		assert.is_true(ns.TakeoverOn())
+		client.Fire("INPUT_DEVICE_INTERFACE_TRANSITION")
+		assert.is_false(ns.TakeoverOn())
+	end)
+end)
