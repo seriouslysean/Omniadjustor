@@ -8,7 +8,7 @@ ignore = { "21./self", "212" }
 read_globals = {
 	"C_AddOns", "C_Container", "C_Item", "C_SkillInfo", "C_SpellBook", "ClearOverrideBindings",
 	"ContainerFrameUtil_EnumerateContainerFrames", "ContainerFrameUtil_GetItemButtonAndContainer",
-	"CreateFrame", "debugprofilestop", "Enum", "EventRegistry", "EventUtil", "GameTooltip", "GetBindingKey",
+	"CreateFrame", "debugprofilestop", "Enum", "EventRegistry", "EventUtil", "GameTooltip", "GetBindingAction", "GetBindingKey",
 	"GetBuildInfo", "hooksecurefunc", "InCombatLockdown", "IsAnyBagOpen",
 	"ITEM_QUALITY_COLORS", "LibStub", "RAID_CLASS_COLORS", "RegisterStateDriver", "RunNextFrame", "SetOverrideBindingClick",
 	"SETTINGS_KEYBINDINGS_LABEL", "SmartNavigation", "tostringall", "UIParent", "wipe",
