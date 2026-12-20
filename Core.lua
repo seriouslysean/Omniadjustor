@@ -101,6 +101,11 @@ owner:SetAttribute("_onstate-fight", [[
 ]])
 RegisterStateDriver(owner, "fight", "[combat]combat;peace")
 
+-- Whether a command with no key of its own may take its stick press: not when the player bound that press to the other one.
+local function Borrows(binding, key, other)
+	return not GetBindingKey(binding) and GetBindingAction(key) ~= other
+end
+
 local function ApplyBindings()
 	if InCombatLockdown() then
 		return
@@ -110,7 +115,8 @@ local function ApplyBindings()
 		toolkit:Trace(ns.module, "stick keys off", "reason", toolkit.IsGamepadUI() and "bags_closed" or "not_controller_style")
 		return
 	end
-	local act, marks = not GetBindingKey(ns.BINDING), not GetBindingKey(ns.MARKS_BINDING)
+	local act = Borrows(ns.BINDING, ns.DEFAULT_ACT_KEY, ns.MARKS_BINDING)
+	local marks = Borrows(ns.MARKS_BINDING, ns.DEFAULT_MARKS_KEY, ns.BINDING)
 	-- Each borrowed stick press is told once, the first time it is taken (toolkit standards, "Game settings").
 	if marks then
 		SetOverrideBindingClick(owner, true, ns.DEFAULT_MARKS_KEY, ns.MARKS_BUTTON_NAME)
@@ -120,13 +126,14 @@ local function ApplyBindings()
 		SetOverrideBindingClick(owner, true, ns.DEFAULT_ACT_KEY, ns.BUTTON_NAME)
 		toolkit:SayOnce(ns.module, ns.db, "actStickTold", ns.voice.actStick)
 	end
-	-- A stick is false where the player bound a key of their own.
+	-- A stick is false where the player bound a key of their own, or gave that stick to the other command.
 	toolkit:Trace(ns.module, "stick keys on", "use_stick", act, "marks_stick", marks)
 end
 ns.ApplyBindings = ApplyBindings
 
 function ns.ActKey()
-	return GetBindingKey(ns.BINDING) or (toolkit.IsGamepadUI() and ns.DEFAULT_ACT_KEY) or nil
+	return GetBindingKey(ns.BINDING)
+		or (toolkit.IsGamepadUI() and Borrows(ns.BINDING, ns.DEFAULT_ACT_KEY, ns.MARKS_BINDING) and ns.DEFAULT_ACT_KEY) or nil
 end
 
 -- Our own overrides fire UPDATE_BINDINGS too: reapply only when the player's keys changed.

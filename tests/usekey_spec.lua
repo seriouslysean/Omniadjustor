@@ -46,3 +46,31 @@ describe("use key", function()
 		assert.equals(ns.ACTIONS.disenchant.value, attributes.spell)
 	end)
 end)
+
+describe("stick keys", function()
+	local ACT, MARKS = "CLICK OmniadjustorButton:LeftButton", "CLICK OmniadjustorMarksButton:LeftButton"
+	local cases = {
+		{ name = "borrow both stick presses with no keys of the player's own", bound = {},
+			want = { PADRSTICK = "OmniadjustorButton", PADLSTICK = "OmniadjustorMarksButton" } },
+		-- A stick bound to one command was taken for the other, which had no key.
+		{ name = "leave the right stick to the marks when the player bound it to them", bound = { PADRSTICK = MARKS }, want = {} },
+		{ name = "leave the left stick to the use key when the player bound it to it", bound = { PADLSTICK = ACT }, want = {} },
+	}
+	for _, case in ipairs(cases) do
+		it(case.name, function()
+			local ns = load()
+			local taken = {}
+			ns.toolkit.IsGamepadUI = function() return true end
+			ns.BagsOpen = function() return true end
+			ns.db = ns.db or {}
+			rawset(_G, "InCombatLockdown", function() return false end)
+			rawset(_G, "GetBindingKey", function(action)
+				for key, bound in pairs(case.bound) do if bound == action then return key end end
+			end)
+			rawset(_G, "GetBindingAction", function(key) return case.bound[key] or "" end)
+			rawset(_G, "SetOverrideBindingClick", function(_, _, key, button) taken[key] = button end)
+			ns.ApplyBindings()
+			assert.are.same(case.want, taken)
+		end)
+	end
+end)
