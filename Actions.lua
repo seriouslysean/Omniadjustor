@@ -43,6 +43,19 @@ local function CanUseKey(key)
 	return not key.classes or bit.band(key.classes, bit.lshift(1, select(2, UnitClassBase("player")) - 1)) ~= 0
 end
 
+-- Whether the game marks the item as not disenchantable. The seed lists runs of IDs, rising: first, last, first, last.
+function ns.NeverDisenchant(itemID)
+	local runs = ns.NO_DISENCHANT
+	for i = 1, #runs, 2 do
+		if itemID < runs[i] then
+			return false
+		elseif itemID <= runs[i + 1] then
+			return true
+		end
+	end
+	return false
+end
+
 -- The best key in the bags for a lock: the one that opens the lowest level it still beats, so a better
 -- key is kept for harder locks. The game refuses a key whose requirements the player does not meet.
 local function KeyFor(need)
@@ -96,7 +109,7 @@ local function ActionFor(bag, slot)
 		end
 		return Known(COMPREHEND_SCROLL) and ns.GREYED or nil, ("scroll needs Comprehension %d"):format(scrollNeed)
 	end
-	if Known(DISENCHANT) and not ns.NO_DISENCHANT[itemID] then
+	if Known(DISENCHANT) and not ns.NeverDisenchant(itemID) then
 		local levels = ns.DISENCHANT_LEVELS[select(6, C_Item.GetItemInfoInstant(itemID))]
 		local range = levels and levels[info.quality]
 		if range then

@@ -84,7 +84,7 @@ local function disenchantPress(case)
 	local ns = load()
 	ns.charDB = { allowEpics = case.allowEpics or false, allowItemSets = case.allowItemSets or false }
 	rawset(_G, "C_Container", {
-		GetContainerItemInfo = function() return { itemID = 1, quality = case.quality or 2 } end,
+		GetContainerItemInfo = function() return { itemID = case.id or 1, quality = case.quality or 2 } end,
 		GetContainerItemEquipmentSetInfo = function() return case.equipmentSet or false end,
 		GetContainerItemQuestInfo = function() return { isQuestItem = case.quest or false, questID = case.questID, isActive = false } end,
 	})
@@ -195,6 +195,10 @@ insulate("Disenchant", function()
 		{ "casts on a weapon in the game's item levels", spell = 13262 },
 		{ "refuses a weapon below the lowest item level", level = 4 },
 		{ "refuses a weapon above the highest item level", level = 100 },
+		-- The game refuses these, one alone in the seed and one inside a run.
+		{ "refuses an item the game never disenchants", id = 268484 },
+		{ "refuses an item inside a run of them", id = 11288 },
+		{ "casts on the item after a run of them", id = 11290, spell = 13262 },
 		{ "refuses a quest item", quest = true },
 		{ "refuses an item that starts a quest", questID = 7810 },
 		{ "refuses an item whose data has not loaded", unloaded = true },

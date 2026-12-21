@@ -120,7 +120,21 @@ def existing():
         m = re.match(r"\s*\[(\d+)\] = (\S+|\{ .* \}),$", line)
         if m and current is not None:
             current[int(m.group(1))] = m.group(2)
+        m = re.match(r"\s*(\d+), (\d+),$", line)
+        if m and current is not None:
+            current.update(dict.fromkeys(range(int(m.group(1)), int(m.group(2)) + 1), "true"))
     return tables
+
+
+def runs(ids):
+    """Sorted IDs as [first, last] runs. Most IDs here are neighbours, so the table is a tenth the size."""
+    out = []
+    for item_id in sorted(ids):
+        if out and out[-1][1] == item_id - 1:
+            out[-1][1] = item_id
+        else:
+            out.append([item_id, item_id])
+    return out
 
 
 def render(value):
@@ -150,14 +164,16 @@ def main(argv):
         "LOCKBOXES": "Item ID -> Lockpicking skill the lock needs.",
         "KEYS": "Item ID -> highest Lockpicking lock the key opens, and the skill rank, level or classes (bits) its user needs.",
         "SCROLLS": "Item ID -> Comprehension rank the scroll needs.",
-        "NO_DISENCHANT": "Uncommon to epic weapons and armor the game marks as not disenchantable.",
+        "NO_DISENCHANT": "Uncommon to epic weapons and armor the game marks as not disenchantable: first and last item ID of each run, rising.",
         "DISENCHANT_LEVELS": "Item class -> quality -> lowest and highest item level the game disenchants (ItemDisenchantLoot).",
     }
     for name in ("LOCKBOXES", "KEYS", "SCROLLS", "NO_DISENCHANT", "DISENCHANT_LEVELS"):
         lines.append("-- " + notes[name])
         lines.append("ns.%s = {" % name)
-        for item_id in sorted(tables[name]):
-            lines.append("\t[%d] = %s," % (item_id, render(tables[name][item_id])))
+        if name == "NO_DISENCHANT":
+            lines += ["\t%d, %d," % tuple(run) for run in runs(tables[name])]
+        else:
+            lines += ["\t[%d] = %s," % (item_id, render(tables[name][item_id])) for item_id in sorted(tables[name])]
         lines.append("}")
         lines.append("")
     with open(OUT, "w", encoding="utf-8") as f:

@@ -75,8 +75,8 @@ Waiting for item data uses `GET_ITEM_INFO_RECEIVED`, as Blizzard's own item butt
 | `LOCKBOXES` | `ItemSparse.LockID` → `Lock` | A lock slot with `Type_n = 2` (lock type) and `_Index_n = 1` (Lockpicking). The value is `Skill_n` |
 | `KEYS` | `ItemXItemEffect` → `ItemEffect` (on use, `TriggerType = 0`) → `SpellEffect` | `Effect = 33` (open lock) with `EffectMiscValue_0 = 1`. The value is the highest lock it opens, with what its user needs from `ItemSparse`: `RequiredSkill` and `RequiredSkillRank`, `RequiredLevel`, `AllowableClass`. Any other requirement is refused |
 | `SCROLLS` | `ItemSparse` | `RequiredSkill = 3012` (Comprehension). The value is `RequiredSkillRank` |
-| `NO_DISENCHANT` | `ItemSparse`, `Item` | Weapon or armor (`ClassID` 2, 4), quality 2 to 4, with `Flags_0 & 0x8000` |
-| `DISENCHANT_LEVELS` | `ItemDisenchantLoot` | Per class and quality 2 to 4, the lowest `MinLevel` and highest `MaxLevel`. A skill, a subclass row or a gap is refused. On 1.60.1.71139 every row needs skill 0 (greens and blues 5 to 99, epics 40 to 99) |
+| `NO_DISENCHANT` | `ItemSparse`, `Item` | Weapon or armor (`ClassID` 2, 4), quality 2 to 4, with `Flags_0 & 0x8000`. Kept as runs of IDs, first and last, since most are neighbours |
+| `DISENCHANT_LEVELS` | `ItemDisenchantLoot` | Per class and quality 2 to 4, the lowest `MinLevel` and highest `MaxLevel`. A skill, a subclass row or a gap is refused. On 1.60.1.71542 every row needs skill 0 (greens and blues 5 to 99, epics 40 to 99) |
 
 - The `ItemSparse` export is incomplete. On 1.60.1.71139, 11,159 of 19,080 weapon and armor rows in `Item` have no `ItemSparse` row, the Wailing Caverns "of the Fang" set (10410 to 10413, 6473) among them. A missing `NO_DISENCHANT` item shows as disenchantable and the game refuses the cast.
 - Unobtainable rows (test and deprecated items) cost nothing. No player holds them.
