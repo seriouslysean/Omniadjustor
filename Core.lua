@@ -67,6 +67,8 @@ local function Prepare(self, bag, slot, down, via)
 	elseif not ns.MarksOn() then
 		reason = "marks off"
 	elseif bag then
+		-- Read live, never from the marks. The item may have changed since.
+		ns.ForgetPlayer()
 		action, reason = ns.ActionFor(bag, slot)
 	else
 		reason = "no bag item selected or hovered"
@@ -155,13 +157,14 @@ clicker:SetScript("OnEnter", function(self)
 	GameTooltip:Show()
 end)
 
--- The bag slot a tooltip shows during the takeover. The clicker's on the mouse, the item button's on a controller.
-local function TooltipSlot(owner)
+-- The bag item button a tooltip is for during the takeover: the one under the clicker on the mouse,
+-- the button that shows the tooltip on a controller.
+local function TooltipItem(owner)
 	if owner == clicker then
-		return clicker.bag, clicker.slot
+		return clicker.itemButton
 	end
 	if owner and not owner:IsForbidden() and owner.buttonContext == ns.ITEM_CONTEXT then
-		return owner:GetBagID(), owner:GetID()
+		return owner
 	end
 end
 
@@ -173,8 +176,8 @@ function ns.AddActionLine(tooltip)
 	if tooltip ~= GameTooltip or not ns.TakeoverOn() then
 		return
 	end
-	local bag, slot = TooltipSlot(tooltip:GetOwner())
-	local action = bag and ns.ActionFor(bag, slot)
+	local itemButton = TooltipItem(tooltip:GetOwner())
+	local action = itemButton and ns.MarkedAction(itemButton)
 	local name, icon = ns.ActionLabel(action)
 	if name and icon then
 		GameTooltip_AddColoredLine(tooltip, CreateSimpleTextureMarkup(icon, ICON_SIZE, ICON_SIZE) .. " " .. name, action.color)
@@ -207,7 +210,7 @@ function ns.PlaceClicker(itemButton)
 		return
 	end
 	local action = ns.TakeoverOn() and not toolkit.IsGamepadUI() and itemButton and itemButton:IsVisible()
-		and ns.ActionFor(itemButton:GetBagID(), itemButton:GetID())
+		and ns.MarkedAction(itemButton)
 	if not action or action.greyed then
 		ns.HideClicker()
 		return
@@ -358,18 +361,16 @@ local function HookFooter()
 	end
 end
 
--- A frame later, once the opened or closed bag has settled. Closing the bags ends an Alt hold.
-local function Later()
-	RunNextFrame(function()
-		ApplyBindings()
-		if not ns.BagsOpen() then
-			SetTakeover(false, "bags_closed")
-		-- Hold: Alt already down as the bags open hands them over, with no second press.
-		elseif not toolkit.IsGamepadUI() and not ns.charDB.takeoverToggle and IsAltKeyDown() then
-			SetTakeover(true)
-		end
-	end)
-end
+-- A frame later, once the opened or closed bags have settled, and once for all of them. Closing the bags ends an Alt hold.
+local Later = toolkit:Coalesce(ns.module, function()
+	ApplyBindings()
+	if not ns.BagsOpen() then
+		SetTakeover(false, "bags_closed")
+	-- Hold: Alt already down as the bags open hands them over, with no second press.
+	elseif not toolkit.IsGamepadUI() and not ns.charDB.takeoverToggle and IsAltKeyDown() then
+		SetTakeover(true)
+	end
+end, nil, "bags opened or closed")
 
 local events
 events = toolkit:EventFrame(ns.module, {

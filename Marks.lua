@@ -24,6 +24,13 @@ local UNSELECTED_ALPHA = 0.3
 local overlays = setmetatable({}, { __mode = "k" })
 local actions = {}
 local marksOn = false
+-- What each item button shows now: its action, DIM, or nil for nothing. A pass paints only what changed.
+local DIM = "dim"
+local painted = setmetatable({}, { __mode = "k" })
+-- The pass that last reached a button, so the end of a pass clears the ones it did not.
+local reached, pass = setmetatable({}, { __mode = "k" }), 0
+-- Read once a pass: which bags are collapsed, and Blizzard's colorblind mode.
+local collapsed, colorblind = {}, false
 -- The use key does nothing in a fight, so the marks go for it and come back after.
 local fighting = false
 -- The takeover. The bags work for Omniadjustor. Valid items keep their colored marks, every other slot is dimmed and
@@ -76,6 +83,8 @@ local function Overlay(itemButton)
 	local overlay = overlays[itemButton]
 	if not overlay then
 		overlay = CreateFrame("Frame", nil, holder)
+		overlay:SetFrameStrata(ns.ABOVE_BAGS)
+		overlay:SetFrameLevel(itemButton:GetFrameLevel() + OVERLAY_LEVELS)
 		overlay:SetAllPoints(itemButton)
 		local glow = CreateFrame("Frame", nil, overlay, "ActionButtonSpellAlertTemplate")
 		glow:SetPoint("CENTER")
@@ -101,7 +110,9 @@ local function Overlay(itemButton)
 	return overlay
 end
 
-local function CachedAction(itemButton)
+-- The slot's action as the marks have it, false for none. The hover, the takeover's click button and its tooltip line use it.
+-- The press alone reads the item again.
+function ns.MarkedAction(itemButton)
 	local bag, slot = itemButton:GetBagID(), itemButton:GetID()
 	local key = bag * 1000 + slot
 	local action = actions[key]
@@ -115,20 +126,47 @@ end
 -- A collapsed bag's item buttons stay shown but are left out of the layout (ContainerFrame.lua, UpdateItemLayout). A bag's
 -- own button stays in it.
 local function ItemShown(itemButton)
-	if not itemButton:IsVisible() then
-		return false
+	return itemButton:IsVisible() and not (itemButton.buttonContext == ns.ITEM_CONTEXT and collapsed[itemButton:GetBagID()])
+end
+
+local function PaintIcon(overlay, action)
+	local icon
+	if colorblind then
+		icon = select(2, ns.ActionLabel(action))
 	end
-	if itemButton.buttonContext ~= ns.ITEM_CONTEXT then
-		return true
+	if icon then
+		overlay.Icon:SetTexture(icon)
 	end
-	local bagButton = GamepadBagBar and GamepadBagBar:GetBagButton(itemButton:GetBagID())
-	return not (bagButton and bagButton.isCollapsed == true)
+	overlay.Icon:SetShown(icon ~= nil)
+end
+
+-- What every slot shares, read before a pass over the bags.
+local function ReadShared()
+	ns.ForgetPlayer()
+	wipe(collapsed)
+	if GamepadBagBar then
+		for bag = 0, NUM_TOTAL_BAG_FRAMES do
+			local bagButton = GamepadBagBar:GetBagButton(bag)
+			collapsed[bag] = bagButton and bagButton.isCollapsed == true
+		end
+	end
+	local now = C_CVar.GetCVarBool("colorblindMode")
+	if now ~= colorblind then
+		colorblind = now
+		for itemButton, action in pairs(painted) do
+			if action ~= DIM then
+				PaintIcon(overlays[itemButton], action)
+			end
+		end
+	end
 end
 
 local function Dimmer(itemButton)
 	local dimmer = dimmers[itemButton]
 	if not dimmer then
 		dimmer = CreateFrame("Frame", nil, holder)
+		dimmer:SetFrameStrata(ns.ABOVE_BAGS)
+		dimmer:SetFrameLevel(itemButton:GetFrameLevel() + OVERLAY_LEVELS)
 		-- The bag's quest border is 37x38 from the slot's top, below a 36 or 37 high slot (ContainerFrame.xml,
 		-- IconQuestTexture), so the cover reaches its bottom edge.
 		dimmer:SetPoint("TOPLEFT", itemButton)
@@ -142,96 +180,104 @@ local function Dimmer(itemButton)
 	return dimmer
 end
 
-local function DimButton(itemButton, action)
-	local dim = takeover and ItemShown(itemButton) and (not action or action.greyed)
-	if takeover and itemButton.BagIndicator then
-		itemButton.BagIndicator:SetAlpha(0)
-		hiddenHighlights[itemButton] = true
-	end
-	if not dim then
-		if dimmers[itemButton] then
-			dimmers[itemButton]:Hide()
+local function Paint(itemButton, want)
+	reached[itemButton] = pass
+	local was = painted[itemButton]
+	if want == was then
+		-- The loop stops with the interface hidden, and shown again it may not restart (ActionButtonSpellAlerts.xml).
+		if want and want ~= DIM and not overlays[itemButton].Glow.ProcLoop:IsPlaying() then
+			overlays[itemButton].Glow.ProcLoop:Play()
 		end
 		return
 	end
-	local dimmer = Dimmer(itemButton)
-	dimmer:SetFrameStrata(ns.ABOVE_BAGS)
-	dimmer:SetFrameLevel(itemButton:GetFrameLevel() + OVERLAY_LEVELS)
-	dimmer:Show()
-end
-
-local function MarkButton(itemButton)
-	local action = marksOn and not fighting and ItemShown(itemButton) and CachedAction(itemButton)
-	DimButton(itemButton, action)
-	-- A grey item is dimmed, not marked, while the takeover is on.
-	if takeover and action and action.greyed then
-		action = nil
+	painted[itemButton] = want
+	if was == DIM then
+		dimmers[itemButton]:Hide()
+	elseif was and (not want or want == DIM) then
+		HideOverlay(overlays[itemButton])
 	end
-	if not action then
-		if overlays[itemButton] then
-			HideOverlay(overlays[itemButton])
-		end
-		return
-	end
-	local overlay = Overlay(itemButton)
-	overlay:SetFrameStrata(ns.ABOVE_BAGS)
-	overlay:SetFrameLevel(itemButton:GetFrameLevel() + OVERLAY_LEVELS)
-	local r, g, b = action.color:GetRGB()
-	overlay.Glow.ProcLoopFlipbook:SetVertexColor(r, g, b)
-	overlay.Glow:SetAlpha(itemButton == selected and 1 or UNSELECTED_ALPHA)
-	local _, icon = ns.ActionLabel(action)
-	if icon and C_CVar.GetCVarBool("colorblindMode") then
-		overlay.Icon:SetTexture(icon)
-		overlay.Icon:Show()
-	else
-		overlay.Icon:Hide()
-	end
-	overlay:Show()
-	if not overlay.Glow.ProcLoop:IsPlaying() then
+	if want == DIM then
+		Dimmer(itemButton):Show()
+	elseif want then
+		local overlay = Overlay(itemButton)
+		overlay.Glow.ProcLoopFlipbook:SetVertexColor(want.color:GetRGB())
+		overlay.Glow:SetAlpha(itemButton == selected and 1 or UNSELECTED_ALPHA)
+		PaintIcon(overlay, want)
+		overlay:Show()
 		overlay.Glow.ProcLoop:Play()
 	end
 end
 
+local function HideHighlight(itemButton)
+	if takeover and itemButton.BagIndicator and not hiddenHighlights[itemButton] then
+		itemButton.BagIndicator:SetAlpha(0)
+		hiddenHighlights[itemButton] = true
+	end
+end
+
+local function MarkButton(itemButton)
+	HideHighlight(itemButton)
+	local want = ItemShown(itemButton) and (ns.MarkedAction(itemButton) or takeover and DIM) or nil
+	-- A grey item is dimmed, not marked, while the takeover is on.
+	if takeover and want and want ~= DIM and want.greyed then
+		want = DIM
+	end
+	Paint(itemButton, want)
+end
+
 -- The gamepad bags lay each bag's own button among the items (ContainerFrame.lua, GamepadBagBar:GetBagButton), the key
 -- ring's too. The takeover acts on none of them, so they are dimmed, and A, X and Y on them do nothing.
+local function DimBagButton(bag)
+	local bagButton = GamepadBagBar:GetBagButton(bag)
+	if bagButton then
+		HideHighlight(bagButton)
+		Paint(bagButton, ItemShown(bagButton) and DIM or nil)
+	end
+end
+
 local function DimBagButtons()
-	if not GamepadBagBar then
+	if not (takeover and GamepadBagBar) then
 		return
 	end
 	for bag = 0, NUM_TOTAL_BAG_FRAMES do
-		local bagButton = GamepadBagBar:GetBagButton(bag)
-		if bagButton then
-			DimButton(bagButton, nil)
-		end
+		DimBagButton(bag)
 	end
-	local keyRing = GamepadBagBar:GetBagButton(KEYRING_CONTAINER)
-	if keyRing then
-		DimButton(keyRing, nil)
-	end
+	DimBagButton(KEYRING_CONTAINER)
 end
 
--- No overlay or cover left on a button that is gone: a closed bag, or a button Blizzard released to its pool.
+-- Nothing left on a button the pass did not reach: a closed bag's, or one Blizzard released to its pool.
 local function Sweep()
-	for itemButton, overlay in pairs(overlays) do
-		if overlay:IsShown() and not (marksOn and not fighting and ItemShown(itemButton)) then
-			HideOverlay(overlay)
-		end
-	end
-	for itemButton, dimmer in pairs(dimmers) do
-		if not (takeover and ItemShown(itemButton)) then
-			dimmer:Hide()
+	for itemButton in pairs(painted) do
+		if reached[itemButton] ~= pass then
+			Paint(itemButton, nil)
 		end
 	end
 end
 
--- Read every open bag's items again, and clear any overlay left on a button that is gone.
+-- The hovered or selected item glows in full. A move changes the strength of two glows and nothing else.
+local function Select(now)
+	if now == selected then
+		return
+	end
+	local old = selected
+	selected = now
+	if old and painted[old] and painted[old] ~= DIM then
+		overlays[old].Glow:SetAlpha(UNSELECTED_ALPHA)
+	end
+	if now and painted[now] and painted[now] ~= DIM then
+		overlays[now].Glow:SetAlpha(1)
+	end
+end
+
+-- Paint every open bag's items again, and clear any overlay left on a button that is gone.
 function ns.RefreshMarks()
 	--@debug@
 	local started = debugprofilestop()
 	--@end-debug@
-	selected = select(3, ns.TargetSlot())
-	Sweep()
-	if marksOn then
+	Select((select(3, ns.TargetSlot())))
+	pass = pass + 1
+	if marksOn and not fighting then
+		ReadShared()
 		for _, frame in ipairs(ShownBagFrames()) do
 			for _, itemButton in frame:EnumerateValidItems() do
 				MarkButton(itemButton)
@@ -239,27 +285,16 @@ function ns.RefreshMarks()
 		end
 	end
 	DimBagButtons()
+	Sweep()
 	ns.PlaceClicker(ns.hovered)
 	--@debug@
 	ns.toolkit:Time(ns.module, "marks", started)
 	--@end-debug@
 end
 
--- A cursor move changes only which item glows in full: the old one and the new one.
 function ns.SelectionChanged()
-	if not marksOn then
-		return
-	end
-	local _, _, now = ns.TargetSlot()
-	if now ~= selected then
-		local old = selected
-		selected = now
-		if old then
-			MarkButton(old)
-		end
-		if now then
-			MarkButton(now)
-		end
+	if marksOn then
+		Select((select(3, ns.TargetSlot())))
 	end
 end
 
@@ -279,10 +314,13 @@ function ns.ToggleMarks()
 end
 
 -- Whether any item in the open bags has an action now, so Alt starts no takeover where every slot would be dimmed.
+-- Its answers are kept for the pass that starts the takeover.
 function ns.AnyAction()
+	wipe(actions)
+	ReadShared()
 	for _, frame in ipairs(ShownBagFrames()) do
 		for _, itemButton in frame:EnumerateValidItems() do
-			local action = ItemShown(itemButton) and ns.ActionFor(itemButton:GetBagID(), itemButton:GetID())
+			local action = ItemShown(itemButton) and ns.MarkedAction(itemButton)
 			if action and not action.greyed then
 				return true
 			end
@@ -323,7 +361,6 @@ function ns.MarkTakeover(on)
 		end
 		wipe(hiddenHighlights)
 	end
-	wipe(actions)
 	ns.RefreshMarks()
 end
 
@@ -386,9 +423,11 @@ function ns.InitMarks()
 	end, ns)
 	ns.toolkit:EventFrame(ns.module, { BAG_UPDATE_DELAYED = Refresh, SKILL_LINES_CHANGED = Refresh,
 		SPELLS_CHANGED = Refresh, EQUIPMENT_SETS_CHANGED = Refresh, ITEM_LOCK_CHANGED = Refresh,
+		-- The client loads items for anything that shows one. Only one the marks wait for changes them.
 		-- A failed load is not read again. Reading asks for it once more, and it would fail in a loop.
-		GET_ITEM_INFO_RECEIVED = function(_, success)
-			if success then
+		GET_ITEM_INFO_RECEIVED = function(itemID, success)
+			if success and ns.awaited[itemID] then
+				ns.awaited[itemID] = nil
 				Refresh()
 			end
 		end,

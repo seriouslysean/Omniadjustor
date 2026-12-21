@@ -10,7 +10,7 @@ Rules and choices, each with its test or source. What the game does in general: 
 - The proc glow is drawn at 1.6 times the slot, not Blizzard's 1.4, so the item's quality border stays in view. Seen on the Mac, build 71427. Approval pending.
 - Open bags are read from the frames (`ContainerFrameCombinedBags:IsShown`, `ContainerFrameContainer.ContainerFrames`), never through `IsAnyBagOpen` or `ContainerFrameUtil_*`. Those build Blizzard's shared bag frame list under the caller's taint, and the gamepad bindings made from it later block (kit game.md, D20, confirmed on the Deck). A return needs a Deck test that the query builds clean.
 
-Waiting for item data uses `GET_ITEM_INFO_RECEIVED`, as Blizzard's own item buttons, merchant and trade frames do (`ItemButtonTemplate.lua`, `MerchantFrame.lua`, `TradeFrame.lua`). `Item:ContinueOnItemLoad` also calls back on a failed load, and reading again would ask again in a loop.
+Waiting for item data uses `GET_ITEM_INFO_RECEIVED`, only for an item the marks refused as not loaded (spec: "reads the bags again only for an item the marks wait for"), as Blizzard's own item buttons, merchant and trade frames do (`ItemButtonTemplate.lua`, `MerchantFrame.lua`, `TradeFrame.lua`). `Item:ContinueOnItemLoad` also calls back on a failed load, and reading again would ask again in a loop.
 
 ## Keys
 
@@ -50,8 +50,8 @@ Waiting for item data uses `GET_ITEM_INFO_RECEIVED`, as Blizzard's own item butt
 - The marks go for a fight, where the use key does nothing, and come back after it. The marks key does nothing in a fight (toolkit decision 0083). Spec: "hides the marks for a fight and shows them after it".
 - The overlays are our own frames, anchored to Blizzard's item buttons, never their children, so gamepad navigation never finds them.
 - Colors: the epic color for Disenchant, the rogue class color for Pick Lock and keys, the mage class color for Comprehend Scroll, the disabled grey for an item the game, the skill or the options refuse.
-- An item's action is cached per bag slot until the bags, spells, skills, equipment sets or item locks change, read once per burst of events (`Coalesce`). A rebuilt bag hands its buttons to other slots (`ContainerFrame_GenerateFrame`), so nothing is kept by button. Spec: "moves the glow with the slot".
-- A cursor move repaints only the old and new selection. A bag opened repaints every item. A collapsed or expanded bag has no event, so the marks repaint when the combined bag's `shownSlots` changes, asked after each footer refresh.
+- An item's action is cached per bag slot until the bags, spells, skills, equipment sets or item locks change, read once per burst of events (`Coalesce`). The item's ID is asked first, which rules out most items before a call that makes a table. The player's spells, ranks and usable keys are read once a pass. The hover, the takeover's button and its tooltip line use the marks' answer. The press reads the item again, so an old answer is never acted on. A rebuilt bag hands its buttons to other slots (`ContainerFrame_GenerateFrame`), so nothing is kept by button. Spec: "moves the glow with the slot".
+- A pass paints only the buttons whose mark changed, and clears the ones it did not reach. A cursor move changes the strength of two glows and nothing else. A bag opened reads every item again, once for all the bags that open together. A collapsed or expanded bag has no event, so the marks repaint when the combined bag's `shownSlots` changes, asked after each footer refresh.
 - No container frame method is hooked. Whether a hook on `UpdateItems` taints is untested. The Deck runs that had it also called `IsAnyBagOpen` (kit game.md, D20).
 - A collapsed bag's item buttons stay shown but out of the layout (`UpdateItemLayout`), so they get no mark and start no takeover. Spec: "marks nothing in a collapsed bag".
 - `ContainerFrame.CloseBag` fires from each container frame's `OnHide`, also when another window hides the bags. Closing the last bag turns the marks off a frame later.
@@ -78,7 +78,7 @@ Waiting for item data uses `GET_ITEM_INFO_RECEIVED`, as Blizzard's own item butt
 | `NO_DISENCHANT` | `ItemSparse`, `Item` | Weapon or armor (`ClassID` 2, 4), quality 2 to 4, with `Flags_0 & 0x8000`. Kept as runs of IDs, first and last, since most are neighbours |
 | `DISENCHANT_LEVELS` | `ItemDisenchantLoot` | Per class and quality 2 to 4, the lowest `MinLevel` and highest `MaxLevel`. A skill, a subclass row or a gap is refused. On 1.60.1.71542 every row needs skill 0 (greens and blues 5 to 99, epics 40 to 99) |
 
-- The `ItemSparse` export is incomplete. On 1.60.1.71139, 11,159 of 19,080 weapon and armor rows in `Item` have no `ItemSparse` row, the Wailing Caverns "of the Fang" set (10410 to 10413, 6473) among them. A missing `NO_DISENCHANT` item shows as disenchantable and the game refuses the cast.
+- The `ItemSparse` export is incomplete. On 1.60.1.71542, 11,157 of 19,083 weapon and armor rows in `Item` have no `ItemSparse` row, the Wailing Caverns "of the Fang" set (10410 to 10413, 6473) among them. A missing `NO_DISENCHANT` item shows as disenchantable and the game refuses the cast.
 - Unobtainable rows (test and deprecated items) cost nothing. No player holds them.
 - Spells on Forever 1.60.1: Disenchant 13262, Pick Lock 1804 (skill line 633), Comprehend Scroll 1296017 (skill line 3012).
 

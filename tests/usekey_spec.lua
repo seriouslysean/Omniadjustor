@@ -7,6 +7,12 @@ local client = dofile("Libs/JigBoltgripToolkit/tests/stubs.lua")
 
 local ADDON = "Omniadjustor"
 rawset(_G, "SpellIsTargeting", function() return false end)
+local cvars = C_CVar
+rawset(cvars, "GetCVarBool", function() return false end)
+rawset(_G, "C_CVar", cvars)
+rawset(_G, "NUM_TOTAL_BAG_FRAMES", 5)
+rawset(_G, "KEYRING_CONTAINER", -2)
+rawset(_G, "GamepadBagBar", { GetBagButton = function() end })
 
 local function load()
 	client.ClearFrames()
@@ -84,6 +90,7 @@ local function disenchantPress(case)
 	local ns = load()
 	ns.charDB = { allowEpics = case.allowEpics or false, allowItemSets = case.allowItemSets or false }
 	rawset(_G, "C_Container", {
+		GetContainerItemID = function() return case.id or 1 end,
 		GetContainerItemInfo = function() return { itemID = case.id or 1, quality = case.quality or 2 } end,
 		GetContainerItemEquipmentSetInfo = function() return case.equipmentSet or false end,
 		GetContainerItemQuestInfo = function() return { isQuestItem = case.quest or false, questID = case.questID, isActive = false } end,
@@ -110,6 +117,7 @@ end
 local function keyPress(case)
 	local ns = load()
 	rawset(_G, "C_Container", {
+		GetContainerItemID = function() return 4636 end,
 		GetContainerItemInfo = function() return { itemID = 4636 } end,
 		GetContainerItemEquipmentSetInfo = function() return false end,
 	})
@@ -158,6 +166,7 @@ end)
 local function skillAction(case)
 	local ns = load()
 	rawset(_G, "C_Container", {
+		GetContainerItemID = function() return case.item end,
 		GetContainerItemInfo = function() return { itemID = case.item } end,
 		GetContainerItemEquipmentSetInfo = function() return false end,
 	})
@@ -548,6 +557,7 @@ insulate("takeover look", function()
 					SetTexture = function(self, file) self.file = file end }
 				texture.Show = function() texture.shown = true end
 				texture.Hide = function() texture.shown = false end
+				texture.SetShown = function(_, on) texture.shown = on end
 				return texture
 			end
 			covers[#covers + 1] = frame
@@ -561,8 +571,6 @@ insulate("takeover look", function()
 		-- The gamepad bags' own button for the backpack, laid among the items.
 		local bagButton = item(0)
 		bagButton.buttonContext = "ButtonContext_OpenBagDropdownSettings"
-		rawset(_G, "KEYRING_CONTAINER", -2)
-		rawset(_G, "NUM_TOTAL_BAG_FRAMES", 5)
 		rawset(_G, "GamepadBagBar", { GetBagButton = function(_, bag) if bag == 0 then return bagButton end end })
 		ns.TargetSlot = function() end
 		rawset(_G, "C_CVar", { GetCVarBool = function(name) return name == "colorblindMode" and colorblind or false end })
@@ -639,6 +647,23 @@ insulate("takeover look", function()
 		client.Fire("CVAR_UPDATE", "colorblindMode", "1")
 		nextFrame()
 		assert.equals(136244, icons()[valid])
+	end)
+	-- Every item the client loaded for anything, 500 at a login, read the whole bags again.
+	it("reads the bags again only for an item the marks wait for", function()
+		local _, _, _, _, ns = looks(false)
+		rawset(_G, "EventRegistry", { RegisterCallback = function() end })
+		rawset(_G, "SmartNavigation", { RegisterCallback = function() end })
+		rawset(_G, "InCombatLockdown", function() return false end)
+		ns.InitMarks()
+		local passes = 0
+		ns.RefreshMarks = function() passes = passes + 1 end
+		ns.awaited[25] = true
+		client.Fire("GET_ITEM_INFO_RECEIVED", 26, true)
+		nextFrame()
+		assert.equals(0, passes)
+		client.Fire("GET_ITEM_INFO_RECEIVED", 25, true)
+		nextFrame()
+		assert.equals(1, passes)
 	end)
 	-- The marks glowed through a fight, where the use key does nothing.
 	it("hides the marks for a fight and shows them after it", function()
@@ -729,8 +754,6 @@ insulate("marks after a bag rebuild", function()
 		rawset(_G, "ContainerFrameCombinedBags", { IsShown = function() return true end,
 			EnumerateValidItems = function() return ipairs({ button }) end })
 		rawset(_G, "ContainerFrameContainer", { ContainerFrames = {} })
-		rawset(_G, "KEYRING_CONTAINER", -2)
-		rawset(_G, "NUM_TOTAL_BAG_FRAMES", 5)
 		rawset(_G, "GamepadBagBar", { GetBagButton = function() return { isCollapsed = collapsed } end })
 		ns.TargetSlot = function() end
 		local action = { type = "spell", value = 1, color = { GetRGB = function() return 1, 1, 1 end } }
@@ -835,6 +858,7 @@ insulate("bags opened with Alt held", function()
 		if case.vendor then client.Fire("MERCHANT_SHOW") end
 		open = true
 		callbacks["ContainerFrame.OpenBag"]()
+		nextFrame()
 		if case.vendorAfter then client.Fire("MERCHANT_SHOW") end
 		return ns.TakeoverOn()
 	end
