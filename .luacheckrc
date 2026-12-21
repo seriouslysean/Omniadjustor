@@ -11,9 +11,9 @@ read_globals = {
 	"TooltipDataProcessor", "C_CVar", "hooksecurefunc", "IsAltKeyDown", "IsControlKeyDown",
 	"C_AddOns", "C_Container", "C_Item", "C_SkillInfo", "C_SpellBook", "bit", "ClearOverrideBindings",
 	"GamepadBagBar", "KEYRING_CONTAINER", "NUM_TOTAL_BAG_FRAMES",
-	"CreateFrame", "debugprofilestop", "Enum", "EventRegistry", "EventUtil", "GetBindingKey",
+	"CreateFrame", "Enum", "EventRegistry", "EventUtil", "GetBindingKey",
 	"GetBuildInfo", "InCombatLockdown", "ContainerFrameCombinedBags", "ContainerFrameContainer",
 	"DISABLED_FONT_COLOR", "ITEM_QUALITY_COLORS", "LibStub", "RAID_CLASS_COLORS", "RegisterStateDriver", "ROLL_DISENCHANT", "RunNextFrame", "SetOverrideBindingClick", "SpellIsTargeting",
-	"SETTINGS_KEYBINDINGS_LABEL", "SmartNavigation", "UIParent", "UnitClassBase", "UnitLevel", "wipe",
+	"SmartNavigation", "UIParent", "UnitClassBase", "UnitLevel", "wipe",
 }
 files["tests"] = { std = "+busted" }

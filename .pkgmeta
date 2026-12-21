@@ -10,6 +10,7 @@ ignore:
   - AGENTS.md
   - CLAUDE.md
   - docs
+  - Troubleshooting.lua
   - scripts
   - tests
   - tools

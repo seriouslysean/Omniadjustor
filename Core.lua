@@ -16,7 +16,7 @@ ns.MARKS_BUTTON_NAME = addonName .. "MarksButton"
 ns.BINDING = "CLICK " .. ns.BUTTON_NAME .. ":LeftButton"
 ns.MARKS_BINDING = "CLICK " .. ns.MARKS_BUTTON_NAME .. ":LeftButton"
 _G["BINDING_NAME_" .. ns.BINDING] = L["Use on Selected Item"]
-_G["BINDING_NAME_" .. ns.MARKS_BINDING] = L["Show Usable Items"]
+_G["BINDING_NAME_" .. ns.MARKS_BINDING] = L["Toggle Usable Items"]
 
 -- The controller takeover. A right stick press with the bags open starts or ends it, and A acts on the selected item while
 -- it lasts. The gamepad bags bind neither stick press, and the right stick only scrolls lists (ContainerFrame.lua,
@@ -77,7 +77,7 @@ local function Prepare(self, bag, slot, down, via)
 		reason = "no bag item selected or hovered"
 	end
 	-- One press runs this twice, down and up, and only one of them acts (SecureActionButton_OnClick).
-	toolkit:Trace(ns.module, "press", "via", via, "down", down, "bag", bag, "slot", slot, "action", action and action.key,
+	ns.module.log.beta("press", "via", via, "down", down, "bag", bag, "slot", slot, "action", action and action.key,
 		"value", action and action.value, "reason", reason)
 	if not action or action.greyed or action.test then
 		return
@@ -242,7 +242,7 @@ function SetTakeover(on, reason)
 	if ns.TakeoverOn() then
 		toolkit:SayOnce(ns.module, ns.db, "takeoverTold", ns.voice.takeover)
 	end
-	toolkit:Trace(ns.module, "takeover", "on", ns.TakeoverOn(), "toggle", ns.charDB and ns.charDB.takeoverToggle or false,
+	ns.module.log.beta("takeover", "on", ns.TakeoverOn(), "toggle", ns.charDB and ns.charDB.takeoverToggle or false,
 		"reason", reason)
 	ns.PlaceClicker(ns.TakeoverOn() and ns.hovered or nil)
 	ApplyBindings()
@@ -343,7 +343,7 @@ function ApplyBindings(retake)
 	if pad ~= padState then
 		padState = pad
 		owner:SetAttribute("state-pad", pad)
-		toolkit:Trace(ns.module, "pad keys", "state", pad)
+		ns.module.log.working("pad keys", "state", pad)
 	-- Blizzard binds no stick press, so only the takeover's face buttons need taking back.
 	elseif retake and pad == "takeover" then
 		owner:Execute([[ self:RunAttribute("_retake") ]])
@@ -379,8 +379,11 @@ local events
 events = toolkit:EventFrame(ns.module, {
 	PLAYER_LOGIN = function()
 		ns.InitSettings()
-		-- The log (Troubleshooting.lua). Nil where the debug blocks are stripped.
-		if ns.StartWorkingLog then ns.StartWorkingLog() end
+		-- Troubleshooting.lua, which no player's build loads.
+		if ns.StartTestMarks then
+			ns.StartTestMarks()
+		end
+		toolkit:StartLog(ns.module, ns.db, { working = ns.workingEvents })
 		ns.InitMarks()
 		EventRegistry:RegisterCallback("ContainerFrame.OpenBag", Later, events)
 		EventRegistry:RegisterCallback("ContainerFrame.CloseBag", Later, events)

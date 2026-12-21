@@ -1,6 +1,5 @@
--- Troubleshooting commands. Shipped in every build and listed in the chat help, not on the settings page.
+-- Development commands and probes. Only a checkout or a test copy loads this file (Omniadjustor.toc).
 local addonName, ns = ...
-local L = ns.L
 
 local toolkit = ns.toolkit
 
@@ -31,41 +30,22 @@ local function Status()
 	toolkit:ShowText(addonName .. " status: select all, then copy", table.concat(lines, "\n"))
 end
 
-table.insert(ns.commands, { action = "status", description = L["Show your keys and the selected item's action"],
+table.insert(ns.commands, { action = "status", description = "Show your keys and the selected item's action",
 	troubleshooting = true, run = Status })
 
---@debug@
--- The toolkit's working-build log. Each press and marks change is traced, with blocked actions and
--- error lines from the game beside them. A tester build, which every release is, keeps only the lines in testerKeep.
-local handlers = {
+-- What the game did with a press. Core.lua starts these with the log.
+-- question game error: what the game answered to a press that cast nothing
+-- question spell cast: whether a press cast its spell
+ns.workingEvents = {
 	UI_ERROR_MESSAGE = function(id, message)
-		toolkit:Trace(ns.module, "game error", "id", id, "message", message)
+		ns.module.log.working("game error", "id", id, "message", message)
 	end,
 	UNIT_SPELLCAST_SUCCEEDED = function(unit, _, spellID)
 		if unit == "player" then
-			toolkit:Trace(ns.module, "spell cast", "spell_id", spellID)
+			ns.module.log.working("spell cast", "spell_id", spellID)
 		end
 	end,
 }
-
--- What a player's log answers: what the use key chose and why, and whether the keys reached this module. No watched
--- event is listed. Each fires far more often than the keys, and the game's error text can hold a name.
-ns.module.testerKeep = { press = true, ["marks toggled"] = true, ["marks off"] = true, ["pad keys"] = true }
-
-function ns.module.state()
-	local function Bound(binding)
-		return GetBindingKey(binding) or "none"
-	end
-	local pairsList = { "use_key", Bound(ns.BINDING), "marks_key", Bound(ns.MARKS_BINDING),
-		"controller_style", toolkit.IsGamepadUI() and true or false,
-		"allow_epics", ns.charDB.allowEpics, "allow_item_sets", ns.charDB.allowItemSets,
-		"takeover_toggle", ns.charDB.takeoverToggle }
-	for _, key in ipairs(ns.ACTION_KEYS) do
-		table.insert(pairsList, "knows_" .. key:lower())
-		table.insert(pairsList, ns.KnownSpell(ns.ACTIONS[key].value) and true or false)
-	end
-	return unpack(pairsList)
-end
 
 -- Test Marks gives every item with no action a stand-in from its item class, in the real action's color, so the marks,
 -- the takeover and where a click lands can be checked on any character. A stand-in casts nothing. Its press is logged.
@@ -95,22 +75,18 @@ end
 
 local function TestMarks(on)
 	ns.TestAction = on and TestAction or nil
-	toolkit:Trace(ns.module, "test marks", "on", on)
+	ns.module.log.working("test marks", "on", on)
 	ns.RefreshItems()
 end
 
-if not toolkit.IsTester(ns.module) then
-	ns.testMarksSection = { heading = "Working Build", place = "working", rows = {
-		{ kind = "checkbox", key = "testMarks", label = "Test Marks", default = false, onChange = TestMarks,
-			tooltip = "Mark every item with no action in a stand-in action's color. A click casts nothing." },
-	} }
-end
+ns.testMarksSection = { heading = "Working Build", place = "working", rows = {
+	{ kind = "checkbox", key = "testMarks", label = "Test Marks", default = false, onChange = TestMarks,
+		tooltip = "Mark every item with no action in a stand-in action's color. A click casts nothing." },
+} }
 
--- Started by Core.lua at login, after the options.
-function ns.StartWorkingLog()
-	toolkit:StartLog(ns.module, ns.db, handlers)
+-- Test Marks left on keeps its marks through a reload.
+function ns.StartTestMarks()
 	if ns.charDB.testMarks then
 		ns.TestAction = TestAction
 	end
 end
---@end-debug@

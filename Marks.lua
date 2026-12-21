@@ -286,9 +286,6 @@ end
 
 -- Paint every open bag's items again, and clear any overlay left on a button that is gone.
 function ns.RefreshMarks()
-	--@debug@
-	local started = debugprofilestop()
-	--@end-debug@
 	Select((select(3, ns.TargetSlot())))
 	pass = pass + 1
 	if marksOn and not fighting then
@@ -302,10 +299,8 @@ function ns.RefreshMarks()
 	DimBagButtons()
 	Sweep()
 	ns.PlaceClicker(ns.hovered)
-	--@debug@
-	ns.toolkit:Time(ns.module, "marks", started)
-	--@end-debug@
 end
+ns.RefreshMarks = ns.toolkit:Timed(ns.module, "marks", ns.RefreshMarks)
 
 function ns.SelectionChanged()
 	if marksOn then
@@ -324,7 +319,7 @@ function ns.ToggleMarks()
 	end
 	marksOn = not marksOn and ns.BagsOpen()
 	wipe(actions)
-	ns.toolkit:Trace(ns.module, "marks toggled", "on", marksOn, "bags_open", (ns.BagsOpen()))
+	ns.module.log.beta("marks toggled", "on", marksOn, "bags_open", (ns.BagsOpen()))
 	ns.RefreshMarks()
 end
 
@@ -431,7 +426,7 @@ function ns.InitMarks()
 			-- The takeover ends on Core's own close handler, which puts the marks back as they were.
 			if marksOn and not takeover and not ns.BagsOpen() then
 				marksOn, markedBefore = false, false
-				ns.toolkit:Trace(ns.module, "marks off", "reason", "bags_closed")
+				ns.module.log.beta("marks off", "reason", "bags_closed")
 				ns.RefreshMarks()
 			end
 		end)

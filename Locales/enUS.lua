@@ -4,16 +4,15 @@ local addonName = ...
 local L = LibStub("AceLocale-3.0"):NewLocale(addonName, "enUS", true)
 
 L["Use on Selected Item"] = true
-L["Show Usable Items"] = true
+L["Toggle Usable Items"] = true
 L["Disenchant Epics"] = true
-L["Lets your use key disenchant epic items."] = true
-L["An epic in an item set also needs Disenchant Item Sets."] = true
+L["Allows you to disenchant epic items."] = true
 L["Disenchant Item Sets"] = true
-L["Lets your use key disenchant pieces of item sets."] = true
-L["An epic in an item set also needs Disenchant Epics."] = true
-L["Bag Takeover"] = true
+L["Allows you to disenchant items that are part of a set."] = true
+-- Each checkbox names the other.
+L["\"%s\" must also be enabled for epic items that are part of a set."] = true
+L["Usable Items"] = true
 L["clicks and whirs"] = true
-L["Servo-balancers tuned! Augmenting visual acuity of usable items! Preparing optimal tool routines!"] = true
+L["Servo-balancers tuned! Augmenting visual acuity of usable items!"] = true
 -- The keys' names are the client's own (CTRL_KEY_TEXT, ALT_KEY_TEXT), the same on every platform.
-L["Press %s and %s together to start and end the takeover, instead of holding %s."] = true
-L["Show your keys and the selected item's action"] = true
+L["Press %s and %s together to show or hide usable items, instead of holding %s."] = true

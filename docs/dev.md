@@ -19,13 +19,13 @@
 ## Embedded libraries
 
 - LibStub, AceLocale-3.0 and the toolkit under `Libs/`, loaded in TOC order.
-- `Libs/JigBoltgripToolkit`: change it in the toolkit, raise `MINOR`, copy the two files and the shared `tests/` files.
+- `Libs/JigBoltgripToolkit`: change it in the toolkit, raise `MINOR`, then bring it in with the toolkit's `tools/sync-modules.sh`.
 
 ## Development commands
 
-- `/omniadjustor help` lists them, and a tagged build has none.
+- They live in `Troubleshooting.lua`, which only a checkout or a test copy loads (`Omniadjustor.toc`, `.pkgmeta`). `/omniadjustor help` lists them.
 - `/boltgrip log` shows each addon's run, `log all` the last lines, and `log clear` empties them.
-- A working build logs each press with its action and reason, marks changes, the takeover and its pad keys, the game's error lines and casts.
+- A beta logs each press with its action and reason, marks changes and the takeover. A working build adds the pad keys, casts, timings and the game's error lines. A release logs only what the toolkit writes.
 - Check Test Marks, under Working Build in the options, to give each item with no action a stand-in by item class. Weapons and armor take Disenchant, miscellaneous items Pick Lock, consumables and recipes Comprehend. Quest items show grey. A stand-in casts nothing, and its press is logged.
 
 ## Tools
@@ -38,5 +38,5 @@
 
 ## Release
 
-- A tag `v*` releases through the toolkit's `module-release.yml`. Every tagged build is a tester build.
+- A tag `v*` releases through the toolkit's `module-release.yml`. A tag with "beta" in it is a beta, and any other is a release (toolkit decision 0135).
 - `CHANGELOG.md` is the players' changelog.

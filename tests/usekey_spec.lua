@@ -19,7 +19,7 @@ local function load()
 	local ns = {}
 	client.unset[ADDON .. "DB"], client.unset[ADDON .. "CharDB"] = true, true
 	for line in io.lines(ADDON .. ".toc") do
-		if line ~= "" and not line:find("^##") then
+		if line ~= "" and not line:find("^#") then
 			assert(loadfile((line:gsub("\\", "/"))))(ADDON, ns)
 		end
 	end

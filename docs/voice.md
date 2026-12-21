@@ -8,7 +8,7 @@ Voiced lines show the Omniadjustor at work. Each opens "Boltgrip's Omniadjustor"
 
 Every line lives in `Voice.lua`, keyed in `Locales/enUS.lua`.
 
-- "Boltgrip's Omniadjustor clicks and whirs. Servo-balancers tuned! Augmenting visual acuity of usable items! Preparing optimal tool routines!": the first time the takeover starts.
+- "Boltgrip's Omniadjustor clicks and whirs. Servo-balancers tuned! Augmenting visual acuity of usable items!": the first time the takeover starts.
 
 ## Rules
 
