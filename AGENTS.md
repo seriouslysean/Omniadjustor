@@ -71,6 +71,7 @@ Skills are in `~/Developer/JigBoltgripToolkit/.claude/skills/<name>/SKILL.md`.
 - Identify items by ID and game data, never by names or tooltip text. Item tables come from `tools/seed.py`.
 - Items in an equipment set are never acted on. Disenchant takes epics and item set pieces only while the character's options allow them, and never a legendary. An item whose data has not loaded is refused.
 - The controller takeover (right stick press, then A) applies only while the cursor is in the bags. In it, X and Y do nothing.
+- No takeover, on any device, while a vendor is open.
 - Write docs and comments imperatively in one voice: no third person, no attributions or quotes of who decided (toolkit decision 0081).
 - Globals: only `OmniadjustorDB`, `OmniadjustorCharDB`, the buttons `OmniadjustorButton` and `OmniadjustorMarksButton`, their `BINDING_NAME_*` strings, and the toolkit's header and slash commands (see `.luacheckrc`).
 

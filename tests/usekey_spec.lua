@@ -254,6 +254,7 @@ insulate("pad keys", function()
 			rawset(_G, name, value)
 		end
 		client.Fire("PLAYER_LOGIN")
+		if case.vendor then client.Fire("MERCHANT_SHOW") end
 		SmartNavigation:SelectButton()
 		retaken = nil
 		footer:Refresh()
@@ -275,6 +276,8 @@ insulate("pad keys", function()
 			pad = "bags" },
 		-- Another window beside the bags may bind the right stick press itself.
 		{ "leave both to Blizzard outside the bags", context = nil, takeover = true, pad = "none" },
+		-- A vendor's bags belong to the module that sells.
+		{ "leave every key to Blizzard while a vendor is open", context = ITEM, vendor = true, pad = "none" },
 	}) do
 		it(case[1], function()
 			assert.equals(case.pad, (run(case)))
@@ -752,8 +755,10 @@ insulate("bags opened with Alt held", function()
 		end
 		ns.toolkit.IsGamepadUI = function() return case.gamepad or false end
 		client.Fire("PLAYER_LOGIN")
+		if case.vendor then client.Fire("MERCHANT_SHOW") end
 		open = true
 		callbacks["ContainerFrame.OpenBag"]()
+		if case.vendorAfter then client.Fire("MERCHANT_SHOW") end
 		return ns.TakeoverOn()
 	end
 	it("starts the takeover", function()
@@ -761,5 +766,11 @@ insulate("bags opened with Alt held", function()
 	end)
 	it("waits for Ctrl and Alt with Press to Toggle", function()
 		assert.is_false(opened({ toggle = true }))
+	end)
+	it("stays out while a vendor is open", function()
+		assert.is_false(opened({ vendor = true }))
+	end)
+	it("ends as a vendor opens", function()
+		assert.is_false(opened({ vendorAfter = true }))
 	end)
 end)

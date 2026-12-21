@@ -94,6 +94,9 @@ button:SetScript("PostClick", PostClick)
 
 local SetTakeover, ApplyBindings, OnPortrait
 
+-- A vendor opens the bags for selling, so the bags are another module's then and the takeover stays out.
+local vendorOpen = false
+
 -- The marks key needs no secure action. Showing marks is plain UI. The right stick clicks the same button with its own
 -- button name, so the takeover needs no global of its own.
 local marksButton = CreateFrame("Button", ns.MARKS_BUTTON_NAME, UIParent)
@@ -211,7 +214,7 @@ function SetTakeover(on, reason)
 	if on == ns.TakeoverOn() then
 		return
 	end
-	if on and (InCombatLockdown() or not ns.BagsOpen() or not ns.AnyAction()) then
+	if on and (InCombatLockdown() or vendorOpen or not ns.BagsOpen() or not ns.AnyAction()) then
 		return
 	end
 	ns.MarkTakeover(on)
@@ -313,7 +316,7 @@ function ApplyBindings(retake)
 	end
 	local pad = "none"
 	local context = toolkit.IsGamepadUI() and SmartNavigation:GetCurrentButtonContext()
-	if (context == ns.ITEM_CONTEXT or context == BAG_CONTEXT) and ns.BagsOpen() then
+	if (context == ns.ITEM_CONTEXT or context == BAG_CONTEXT) and ns.BagsOpen() and not vendorOpen then
 		pad = ns.TakeoverOn() and not OnPortrait() and "takeover" or "bags"
 	end
 	if pad ~= padState then
@@ -377,6 +380,15 @@ events = toolkit:EventFrame(ns.module, {
 	-- A fight ends the takeover. The state driver has already hidden the clicker and dropped the keys.
 	PLAYER_REGEN_DISABLED = function()
 		SetTakeover(false, "combat")
+	end,
+	MERCHANT_SHOW = function()
+		vendorOpen = true
+		SetTakeover(false, "vendor")
+		ApplyBindings()
+	end,
+	MERCHANT_CLOSED = function()
+		vendorOpen = false
+		ApplyBindings()
 	end,
 	-- The kit passes the event's own arguments: key, then down.
 	MODIFIER_STATE_CHANGED = function(key)
