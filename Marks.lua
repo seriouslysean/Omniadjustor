@@ -185,13 +185,19 @@ local function Dimmer(itemButton)
 	return dimmer
 end
 
+-- The loop stops with the interface hidden, and shown again it may not restart (ActionButtonSpellAlerts.xml).
+local function KeepPlaying(overlay)
+	if not overlay.Glow.ProcLoop:IsPlaying() then
+		overlay.Glow.ProcLoop:Play()
+	end
+end
+
 local function Paint(itemButton, want)
 	reached[itemButton] = pass
 	local was = painted[itemButton]
 	if want == was then
-		-- The loop stops with the interface hidden, and shown again it may not restart (ActionButtonSpellAlerts.xml).
-		if want and want ~= DIM and not overlays[itemButton].Glow.ProcLoop:IsPlaying() then
-			overlays[itemButton].Glow.ProcLoop:Play()
+		if want and want ~= DIM then
+			KeepPlaying(overlays[itemButton])
 		end
 		return
 	end
@@ -259,6 +265,14 @@ local function Sweep()
 	end
 end
 
+local function SetStrength(itemButton, alpha)
+	local want = itemButton and painted[itemButton]
+	if want and want ~= DIM then
+		overlays[itemButton].Glow:SetAlpha(alpha)
+		KeepPlaying(overlays[itemButton])
+	end
+end
+
 -- The hovered or selected item glows in full. A move changes the strength of two glows and nothing else.
 local function Select(now)
 	if now == selected then
@@ -266,12 +280,8 @@ local function Select(now)
 	end
 	local old = selected
 	selected = now
-	if old and painted[old] and painted[old] ~= DIM then
-		overlays[old].Glow:SetAlpha(UNSELECTED_ALPHA)
-	end
-	if now and painted[now] and painted[now] ~= DIM then
-		overlays[now].Glow:SetAlpha(1)
-	end
+	SetStrength(old, UNSELECTED_ALPHA)
+	SetStrength(now, 1)
 end
 
 -- Paint every open bag's items again, and clear any overlay left on a button that is gone.

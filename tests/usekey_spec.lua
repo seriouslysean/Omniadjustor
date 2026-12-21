@@ -698,6 +698,19 @@ insulate("takeover look", function()
 		client.Fire("INPUT_DEVICE_INTERFACE_TRANSITION")
 		assert.equals(1, reads)
 	end)
+	-- The interface hidden and shown stops the glow's loop, and the cursor's own item stayed without it.
+	it("starts a stopped glow again as the cursor reaches its item", function()
+		local _, valid, _, _, ns = looks(false)
+		local plays = 0
+		for _, frame in ipairs(client.frames) do
+			if rawget(frame, "Icon") and frame.target == valid then
+				frame.Glow.ProcLoop = { IsPlaying = function() return false end, Play = function() plays = plays + 1 end }
+			end
+		end
+		ns.TargetSlot = function() return 0, 1, valid end
+		ns.SelectionChanged()
+		assert.equals(1, plays)
+	end)
 	-- Fails if the marks key alone starts dimming items.
 	it("the marks key alone dims nothing", function()
 		local dimmed, valid = looks(false)
