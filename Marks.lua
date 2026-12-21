@@ -140,15 +140,20 @@ local function PaintIcon(overlay, action)
 	overlay.Icon:SetShown(icon ~= nil)
 end
 
+local function ReadCollapsed(bag)
+	local bagButton = GamepadBagBar:GetBagButton(bag)
+	collapsed[bag] = bagButton and bagButton.isCollapsed == true
+end
+
 -- What every slot shares, read before a pass over the bags.
 local function ReadShared()
 	ns.ForgetPlayer()
 	wipe(collapsed)
 	if GamepadBagBar then
 		for bag = 0, NUM_TOTAL_BAG_FRAMES do
-			local bagButton = GamepadBagBar:GetBagButton(bag)
-			collapsed[bag] = bagButton and bagButton.isCollapsed == true
+			ReadCollapsed(bag)
 		end
+		ReadCollapsed(KEYRING_CONTAINER)
 	end
 	local now = C_CVar.GetCVarBool("colorblindMode")
 	if now ~= colorblind then

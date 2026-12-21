@@ -736,7 +736,7 @@ end)
 -- A rebuilt bag hands its buttons to other slots. The action was kept per button, so a glow stayed on the slot the
 -- button moved to.
 insulate("marks after a bag rebuild", function()
-	local function setup(collapsed)
+	local function setup(collapsed, bag)
 		local overlays = {}
 		local real = CreateFrame
 		rawset(_G, "CreateFrame", function(...)
@@ -751,6 +751,7 @@ insulate("marks after a bag rebuild", function()
 		end)
 		local ns = load()
 		local button = item(1)
+		button.GetBagID = function() return bag or 0 end
 		rawset(_G, "ContainerFrameCombinedBags", { IsShown = function() return true end,
 			EnumerateValidItems = function() return ipairs({ button }) end })
 		rawset(_G, "ContainerFrameContainer", { ContainerFrames = {} })
@@ -777,8 +778,10 @@ insulate("marks after a bag rebuild", function()
 	end)
 	-- A collapsed bag's buttons stay shown, out of the layout.
 	it("marks nothing in a collapsed bag", function()
-		local _, _, glowing = setup(true)
-		assert.is_false(glowing())
+		for _, bag in ipairs({ 0, KEYRING_CONTAINER }) do
+			local _, _, glowing = setup(true, bag)
+			assert.is_false(glowing())
+		end
 	end)
 end)
 
