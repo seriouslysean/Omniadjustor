@@ -60,8 +60,11 @@ local function Prepare(self, bag, slot, down, via)
 	end
 	Clear(self)
 	local action, reason
+	-- A sharpening stone, a poison or an enchant waits for an item. A Disenchant cast now could destroy the one it is for.
+	if SpellIsTargeting() then
+		reason = "a spell waits for its target"
 	-- The use key acts only on what the marks show, so a stray press never casts on an unmarked item.
-	if not ns.MarksOn() then
+	elseif not ns.MarksOn() then
 		reason = "marks off"
 	elseif bag then
 		action, reason = ns.ActionFor(bag, slot)
@@ -115,20 +118,32 @@ end)
 -- bags close or a fight starts. A click on Blizzard's item button cannot cast for an addon, so a secure button of ours lies
 -- over the valid item under the mouse. The state driver below hides it as a fight starts.
 local clicker = CreateFrame("Button", nil, UIParent, "SecureActionButtonTemplate")
--- Down and up both. The secure template acts on the one the ActionButtonUseKeyDown setting picks
--- (SecureTemplates.lua, SecureActionButton_OnClick), as the use button does.
-clicker:RegisterForClicks("LeftButtonDown", "LeftButtonUp")
+-- On release, as Blizzard's bag buttons act (ContainerFrame.lua), so sliding off the item cancels the click. Without the
+-- attribute the template takes the player's Cast on Key Down setting (SecureTemplates.lua,
+-- SecureActionButton_ShouldUseOnKeyDown), and a release does nothing.
+clicker:RegisterForClicks("LeftButtonUp")
+clicker:SetAttribute("useOnKeyDown", false)
 clicker:Hide()
 ns.clicker = clicker
+
+-- Hold: Alt let go with no event for it, as outside the game window. The takeover is still on, and a plain click would act.
+local function AltLost()
+	return ns.TakeoverOn() and not toolkit.IsGamepadUI() and not ns.charDB.takeoverToggle and not IsAltKeyDown()
+end
 
 -- Only the slot the button shows now. A bag closed or redrawn under a held Alt can leave ours over another or no item.
 clicker:SetScript("PreClick", function(self, _, down)
 	local itemButton = self.itemButton
-	local live = ns.TakeoverOn() and itemButton and itemButton:IsVisible() and itemButton:GetBagID() == self.bag
+	local live = ns.TakeoverOn() and not AltLost() and itemButton and itemButton:IsVisible() and itemButton:GetBagID() == self.bag
 		and itemButton:GetID() == self.slot
 	Prepare(self, live and self.bag or nil, live and self.slot or nil, down, "takeover click")
 end)
-clicker:SetScript("PostClick", PostClick)
+clicker:SetScript("PostClick", function(self)
+	PostClick(self)
+	if AltLost() then
+		SetTakeover(false, "alt_up")
+	end
+end)
 
 -- Covering the item takes its tooltip away, so the clicker shows the same one.
 clicker:SetScript("OnEnter", function(self)
@@ -375,11 +390,13 @@ events = toolkit:EventFrame(ns.module, {
 	PLAYER_REGEN_ENABLED = function()
 		Clear(button)
 		Clear(clicker)
+		ns.MarksInFight(false)
 		ApplyBindings()
 	end,
 	-- A fight ends the takeover. The state driver has already hidden the clicker and dropped the keys.
 	PLAYER_REGEN_DISABLED = function()
 		SetTakeover(false, "combat")
+		ns.MarksInFight(true)
 	end,
 	MERCHANT_SHOW = function()
 		vendorOpen = true

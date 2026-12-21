@@ -6,6 +6,7 @@ setfenv(1, getfenv(0))
 local client = dofile("Libs/JigBoltgripToolkit/tests/stubs.lua")
 
 local ADDON = "Omniadjustor"
+rawset(_G, "SpellIsTargeting", function() return false end)
 
 local function load()
 	client.ClearFrames()
@@ -18,6 +19,14 @@ local function load()
 	end
 	client.unset[ADDON .. "DB"], client.unset[ADDON .. "CharDB"] = nil, nil
 	return ns
+end
+
+-- Runs what the kit left for the next frame (Work.lua, Coalesce), with timers that end at once.
+rawset(_G, "C_Timer", { After = function(_, fn) fn() end, NewTicker = function() return {} end })
+local function nextFrame()
+	for _, frame in ipairs(client.frames) do
+		if frame.scripts.OnUpdate then frame.scripts.OnUpdate(frame, 0) end
+	end
 end
 
 -- The secure button as the client keeps it. Attributes are recorded, scripts read back.
@@ -45,6 +54,12 @@ insulate("use key", function()
 		assert.equals("spell", attributes.type)
 		assert.equals(ns.ACTIONS.disenchant.value, attributes.spell)
 	end)
+	-- A sharpening stone waited for a weapon, and the press on it set up Disenchant.
+	it("casts nothing while a spell waits for its target", function()
+		rawset(_G, "SpellIsTargeting", function() return true end)
+		assert.is_nil(press(load(), true).type)
+		rawset(_G, "SpellIsTargeting", function() return false end)
+	end)
 	-- Test Marks paints stand-ins on items no spell is for. A cast from one would act on the wrong item.
 	it("casts nothing for a Test Marks stand-in", function()
 		local ns = load()
@@ -71,7 +86,7 @@ local function disenchantPress(case)
 	rawset(_G, "C_Container", {
 		GetContainerItemInfo = function() return { itemID = 1, quality = case.quality or 2 } end,
 		GetContainerItemEquipmentSetInfo = function() return case.equipmentSet or false end,
-		GetContainerItemQuestInfo = function() return { isQuestItem = case.quest or false, isActive = false } end,
+		GetContainerItemQuestInfo = function() return { isQuestItem = case.quest or false, questID = case.questID, isActive = false } end,
 	})
 	rawset(_G, "C_Item", {
 		GetItemInfoInstant = function() return 1, nil, nil, nil, nil, 2 end,
@@ -181,6 +196,7 @@ insulate("Disenchant", function()
 		{ "refuses a weapon below the lowest item level", level = 4 },
 		{ "refuses a weapon above the highest item level", level = 100 },
 		{ "refuses a quest item", quest = true },
+		{ "refuses an item that starts a quest", questID = 7810 },
 		{ "refuses an item whose data has not loaded", unloaded = true },
 		{ "refuses an equipment set item with both options on", equipmentSet = true, allowEpics = true, allowItemSets = true },
 		{ "refuses a legendary with both options on", quality = 5, level = 60, allowEpics = true, allowItemSets = true },
@@ -414,8 +430,13 @@ local function takeoverCase(case)
 		-- The bag closes, or Blizzard gives the button to another slot, while Alt is still held.
 		if case.closed then hovered.IsVisible = function() return false end end
 		if case.reused then hovered.GetID = function() return 5 end end
+		-- Alt let go outside the game window sends no event.
+		if case.altLost then alt = false end
 		ns.clicker:GetScript("PreClick")(ns.clicker)
-		result.attributes = attributes
+		result.attributes = { type = attributes.type, spell = attributes.spell, ["target-bag"] = attributes["target-bag"],
+			["target-slot"] = attributes["target-slot"] }
+		ns.clicker:GetScript("PostClick")(ns.clicker)
+		result.onAfterClick = ns.TakeoverOn()
 	end
 	keys(false, false)
 	result.onAfterRelease = ns.TakeoverOn()
@@ -453,15 +474,34 @@ insulate("takeover", function()
 	end)
 	-- Each row fails if a click casts on a slot the button no longer shows.
 	for _, case in ipairs({ { "a click after the bag closes casts nothing", { closed = true } },
-		{ "a click after the button moves to another slot casts nothing", { reused = true } } }) do
+		{ "a click after the button moves to another slot casts nothing", { reused = true } },
+		{ "a click with Alt let go unseen casts nothing", { altLost = true } } }) do
 		it(case[1], function()
 			local ns = load()
 			case[2].action = ns.ACTIONS.disenchant
 			local result = takeoverCase(case[2])
 			assert.is_nil(result.attributes.type)
 			assert.is_nil(result.attributes["target-slot"])
+			-- A lost Alt also ends the takeover it left on.
+			assert.equals(not case[2].altLost, result.onAfterClick)
 		end)
 	end
+	-- With Cast on Key Down on, the click destroyed the item on the press, with no sliding off to cancel.
+	it("a click acts on release, whatever Cast on Key Down says", function()
+		local real, clicks, attributes = CreateFrame, {}, {}
+		rawset(_G, "CreateFrame", function(kind, name, parent, template, ...)
+			local frame = real(kind, name, parent, template, ...)
+			if template == "SecureActionButtonTemplate" and not name then
+				frame.RegisterForClicks = function(_, ...) clicks = { ... } end
+				frame.SetAttribute = function(_, key, value) attributes[key] = value end
+			end
+			return frame
+		end)
+		load()
+		rawset(_G, "CreateFrame", real)
+		assert.same({ "LeftButtonUp" }, clicks)
+		assert.is_false(attributes.useOnKeyDown)
+	end)
 	-- Each row fails if our button lies over an item the takeover must leave disabled, or the takeover starts where it must not.
 	for _, case in ipairs({
 		{ "an item with no action takes no click", { action = false, other = "disenchant" }, true },
@@ -530,14 +570,26 @@ insulate("takeover look", function()
 		if takeover then ns.MarkTakeover(true) else ns.ToggleMarks() end
 		-- The covers are made on first use, so the stand-in stays until the marks are drawn.
 		rawset(_G, "CreateFrame", real)
-		local dimmed, icons = {}, {}
+		local dimmed = {}
 		for _, frame in ipairs(covers) do
 			-- rawget: a stand-in frame answers any unset name with a stub.
 			if rawget(frame, "mouse") and frame:IsShown() then dimmed[frame.target] = true end
-			local icon = rawget(frame, "Icon")
-			if icon and icon.shown then icons[frame.target] = icon.file end
 		end
-		return dimmed, valid, invalid, bagButton, ns, icons
+		local function icons()
+			local found = {}
+			for _, frame in ipairs(covers) do
+				local icon = rawget(frame, "Icon")
+				if icon and icon.shown then found[frame.target] = icon.file end
+			end
+			return found
+		end
+		local function glowing(button)
+			for _, frame in ipairs(covers) do
+				if rawget(frame, "Icon") and frame.target == button then return frame:IsShown() end
+			end
+			return false
+		end
+		return dimmed, valid, invalid, bagButton, ns, icons(), icons, glowing
 	end
 	-- Fails if the takeover leaves an invalid item clickable, or covers a valid one.
 	it("dims and disables only the invalid item", function()
@@ -571,6 +623,27 @@ insulate("takeover look", function()
 	it("shows no icon outside colorblind mode", function()
 		local _, valid, _, _, _, icons = looks(false, false)
 		assert.is_nil(icons[valid])
+	end)
+	-- The setting's value was read as its name, so the icons waited for the next change to the bags.
+	it("shows the icons as colorblind mode is turned on", function()
+		local _, valid, _, _, ns, _, icons = looks(false, false)
+		rawset(_G, "EventRegistry", { RegisterCallback = function() end })
+		rawset(_G, "SmartNavigation", { RegisterCallback = function() end })
+		rawset(_G, "InCombatLockdown", function() return false end)
+		ns.InitMarks()
+		rawset(_G, "C_CVar", { GetCVarBool = function() return true end })
+		client.Fire("CVAR_UPDATE", "colorblindMode", "1")
+		nextFrame()
+		assert.equals(136244, icons()[valid])
+	end)
+	-- The marks glowed through a fight, where the use key does nothing.
+	it("hides the marks for a fight and shows them after it", function()
+		local _, valid, _, _, ns, _, _, glowing = looks(false)
+		assert.is_true(glowing(valid))
+		ns.MarksInFight(true)
+		assert.is_false(glowing(valid))
+		ns.MarksInFight(false)
+		assert.is_true(glowing(valid))
 	end)
 	-- Fails if the marks key alone starts dimming items.
 	it("the marks key alone dims nothing", function()

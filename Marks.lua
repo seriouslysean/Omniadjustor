@@ -24,6 +24,8 @@ local UNSELECTED_ALPHA = 0.3
 local overlays = setmetatable({}, { __mode = "k" })
 local actions = {}
 local marksOn = false
+-- The use key does nothing in a fight, so the marks go for it and come back after.
+local fighting = false
 -- The takeover. The bags work for Omniadjustor. Valid items keep their colored marks, every other slot is dimmed and
 -- takes no click. markedBefore is whether the marks key had them on, so leaving the takeover puts that back.
 local takeover, markedBefore = false, false
@@ -159,7 +161,7 @@ local function DimButton(itemButton, action)
 end
 
 local function MarkButton(itemButton)
-	local action = marksOn and ItemShown(itemButton) and CachedAction(itemButton)
+	local action = marksOn and not fighting and ItemShown(itemButton) and CachedAction(itemButton)
 	DimButton(itemButton, action)
 	-- A grey item is dimmed, not marked, while the takeover is on.
 	if takeover and action and action.greyed then
@@ -211,7 +213,7 @@ end
 -- No overlay or cover left on a button that is gone: a closed bag, or a button Blizzard released to its pool.
 local function Sweep()
 	for itemButton, overlay in pairs(overlays) do
-		if overlay:IsShown() and not (marksOn and ItemShown(itemButton)) then
+		if overlay:IsShown() and not (marksOn and not fighting and ItemShown(itemButton)) then
 			HideOverlay(overlay)
 		end
 	end
@@ -262,6 +264,9 @@ function ns.SelectionChanged()
 end
 
 function ns.ToggleMarks()
+	if fighting then
+		return
+	end
 	-- Inside the takeover the marks key only sets what is left once it ends.
 	if takeover then
 		markedBefore = not markedBefore
@@ -288,6 +293,14 @@ end
 
 function ns.MarksOn()
 	return marksOn
+end
+
+function ns.MarksInFight(on)
+	fighting = on
+	if marksOn then
+		wipe(actions)
+		ns.RefreshMarks()
+	end
 end
 
 function ns.TakeoverOn()
@@ -336,6 +349,7 @@ function ns.LayoutChanged()
 end
 
 function ns.InitMarks()
+	fighting = InCombatLockdown()
 	-- The mouse's bag item. Blizzard announces each enter and leave of a bag item button
 	-- (ContainerFrameItemButtonMixin:OnEnter and OnLeave), once each, with the button.
 	EventRegistry:RegisterCallback("ContainerFrameItemButton.EnterButton", function(_, itemButton)
@@ -379,7 +393,7 @@ function ns.InitMarks()
 			end
 		end,
 		-- Blizzard's colorblind mode turned on or off shows or hides the marks' icons.
-		CVAR_UPDATE = function(_, name)
+		CVAR_UPDATE = function(name)
 			if name == "colorblindMode" then
 				Refresh()
 			end

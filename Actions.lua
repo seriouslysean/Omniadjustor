@@ -18,10 +18,10 @@ for key, action in pairs(ns.ACTIONS) do
 	action.key = key
 end
 
--- An item one of the player's spells is for, but the game, the player's skill or their options refuse. Its mark is
--- the game's disabled grey, and nothing is cast on it.
 -- The actions in a fixed order, for lines a person reads.
 ns.ACTION_KEYS = { "disenchant", "pickLock", "comprehend" }
+-- An item one of the player's spells is for, but the game, the player's skill or their options refuse. Its mark is
+-- the game's disabled grey, and nothing is cast on it.
 ns.GREYED = { key = "greyed", greyed = true, color = DISABLED_FONT_COLOR }
 
 -- The player's own spells. IsPlayerSpell is a deprecated shim, nil unless the client loads its fallbacks
@@ -100,7 +100,9 @@ local function ActionFor(bag, slot)
 		local levels = ns.DISENCHANT_LEVELS[select(6, C_Item.GetItemInfoInstant(itemID))]
 		local range = levels and levels[info.quality]
 		if range then
-			if C_Container.GetContainerItemQuestInfo(bag, slot).isQuestItem then
+			-- An item that starts a quest has the quest's ID and may not be flagged (ContainerFrame.lua, UpdateQuestItem).
+			local quest = C_Container.GetContainerItemQuestInfo(bag, slot)
+			if quest.isQuestItem or quest.questID then
 				return ns.GREYED, "quest item"
 			end
 			-- Disenchanting can't be undone, so an item whose level and item set have not loaded is refused.
