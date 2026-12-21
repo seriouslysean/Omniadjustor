@@ -61,10 +61,21 @@ insulate("use key", function()
 		assert.equals(ns.ACTIONS.disenchant.value, attributes.spell)
 	end)
 	-- A sharpening stone waited for a weapon, and the press on it set up Disenchant.
-	it("casts nothing while a spell waits for its target", function()
+	-- Refused with no cancel, our own spell left waiting would leave every later press dead.
+	it("cancels a spell that waits for its target, and casts nothing", function()
 		rawset(_G, "SpellIsTargeting", function() return true end)
-		assert.is_nil(press(load(), true).type)
+		local waiting, off = press(load(), true), press(load(), false)
 		rawset(_G, "SpellIsTargeting", function() return false end)
+		assert.same({ type = "stop" }, waiting)
+		assert.same({}, off)
+	end)
+	-- Fails if a press answers from the spells the last marks pass read.
+	it("reads the player again at each press", function()
+		local ns = load()
+		local forgot = 0
+		ns.ForgetPlayer = function() forgot = forgot + 1 end
+		press(ns, true)
+		assert.equals(1, forgot)
 	end)
 	-- Test Marks paints stand-ins on items no spell is for. A cast from one would act on the wrong item.
 	it("casts nothing for a Test Marks stand-in", function()
@@ -669,10 +680,23 @@ insulate("takeover look", function()
 	it("hides the marks for a fight and shows them after it", function()
 		local _, valid, _, _, ns, _, _, glowing = looks(false)
 		assert.is_true(glowing(valid))
-		ns.MarksInFight(true)
+		-- The bindings and the state driver are not this spec's.
+		rawset(_G, "InCombatLockdown", function() return true end)
+		client.Fire("PLAYER_REGEN_DISABLED")
 		assert.is_false(glowing(valid))
-		ns.MarksInFight(false)
+		-- Fails if the marks key turns the marks off, or on, unseen in the fight.
+		ns.ToggleMarks()
+		client.Fire("PLAYER_REGEN_ENABLED")
 		assert.is_true(glowing(valid))
+		rawset(_G, "InCombatLockdown", function() return false end)
+	end)
+	-- A bag collapsed on a controller lays its items out again with the mouse, and they stayed unmarked.
+	it("reads the bags again as the style switches", function()
+		local _, _, _, _, ns = looks(false)
+		local reads = 0
+		ns.RefreshItems = function() reads = reads + 1 end
+		client.Fire("INPUT_DEVICE_INTERFACE_TRANSITION")
+		assert.equals(1, reads)
 	end)
 	-- Fails if the marks key alone starts dimming items.
 	it("the marks key alone dims nothing", function()

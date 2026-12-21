@@ -60,12 +60,15 @@ local function Prepare(self, bag, slot, down, via)
 	end
 	Clear(self)
 	local action, reason
-	-- A sharpening stone, a poison or an enchant waits for an item. A Disenchant cast now could destroy the one it is for.
-	if SpellIsTargeting() then
-		reason = "a spell waits for its target"
 	-- The use key acts only on what the marks show, so a stray press never casts on an unmarked item.
-	elseif not ns.MarksOn() then
+	if not ns.MarksOn() then
 		reason = "marks off"
+	-- A sharpening stone, a poison or an enchant waits for an item. A Disenchant cast now could destroy the one it is for.
+	-- The press cancels the wait instead. Our own spell can be left waiting on an item the game refused, and in the
+	-- controller takeover no other button cancels it.
+	elseif SpellIsTargeting() then
+		reason = "a spell waits for its target"
+		self:SetAttribute("type", "stop")
 	elseif bag then
 		-- Read live, never from the marks. The item may have changed since.
 		ns.ForgetPlayer()
@@ -419,5 +422,7 @@ events = toolkit:EventFrame(ns.module, {
 	INPUT_DEVICE_INTERFACE_TRANSITION = function()
 		SetTakeover(false, "style_switch")
 		ApplyBindings()
+		-- A collapsed bag's items show again with the mouse.
+		ns.RefreshItems()
 	end,
 })

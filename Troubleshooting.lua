@@ -12,6 +12,7 @@ local function Status()
 	end
 	local bag, slot = ns.TargetSlot()
 	local action, reason
+	ns.ForgetPlayer()
 	if bag then action, reason = ns.ActionFor(bag, slot) end
 	local lines = {
 		addonName .. " " .. (C_AddOns.GetAddOnMetadata(addonName, "Version") or "?"),
