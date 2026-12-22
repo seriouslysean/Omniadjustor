@@ -91,7 +91,6 @@ Skills are in the toolkit repository, cloned beside the module, at `.claude/skil
 
 | File | What it holds |
 |---|---|
-| `docs/using.md` | What a player does with it: the marks key, the use key, setup, commands |
 | `docs/design.md` | Rules and choices, each with its test or source; the seed tables |
 | `docs/data.md` | Saved data |
 | `docs/voice.md` | The chat lines |

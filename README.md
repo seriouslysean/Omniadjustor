@@ -1,9 +1,40 @@
 # Omniadjustor
 
-A WoW Forever addon for disenchanting, picking locks and reading scrolls from your bags with one key.
+[![CurseForge](https://img.shields.io/badge/CurseForge-Omniadjustor-F16436?logo=curseforge&logoColor=white)](https://www.curseforge.com/wow/addons/omniadjustor)
+[![Version](https://img.shields.io/github/v/tag/seriouslysean/Omniadjustor?label=version&sort=semver)](https://github.com/seriouslysean/Omniadjustor/releases)
+[![GitHub stars](https://img.shields.io/github/stars/seriouslysean/Omniadjustor?style=social)](https://github.com/seriouslysean/Omniadjustor)
 
-Part of [Jig Boltgrip's Toolkit](https://github.com/seriouslysean/JigBoltgripToolkit), the main repository: the shared library, the standards and the list of addons. What it does and how to use it: [docs/using.md](docs/using.md).
+Taking too long when applying your skills? Omniadjustor picks the right one for the job, so you can get back to your adventure.
+
+> The name's Jig Boltgrip! I make gadgets to make my life easier. Why, you ask? It's simple. I may be smart, but I'm a warrior at heart. Every second saved is another for smashing!
+>
+> My guild was about to crush a massive dragon. Ten minutes later, they were still fiddling! So I took an old multitool and crammed a few sprockets in it to speed 'em up. Now they can disenchant, lockpick, decipher or whatever else, and we can get back to the smashing!
+
+## Features
+
+- Lights up the items in your bags you can disenchant, unlock or read
+- Takes care of the one you pick with one key
+- Dims everything else while you hold Alt
+- Leaves your equipment sets and legendaries alone
+- Works with a controller
+
+## Settings
+
+You'll find these under AddOns, in Jig Boltgrip's Toolkit.
+
+- **Disenchant Epics** and **Disenchant Item Sets** let it disenchant those too. Both are off until you check them
+- **Press to Toggle** lets you press Ctrl and Alt together instead of holding Alt
+
+Each character keeps its own settings.
 
 ## Install
 
-No release yet. A copy of this repository in the game's `Interface/AddOns` folder, named `Omniadjustor`, runs as a working build. It logs and shows Lua errors.
+Get it from [CurseForge](https://www.curseforge.com/wow/addons/omniadjustor), or download the latest [release](https://github.com/seriouslysean/Omniadjustor/releases) and put the `Omniadjustor` folder in the game's `Interface/AddOns` folder.
+
+## Bugs, Suggestions?
+
+Open an issue on [GitHub](https://github.com/seriouslysean/Omniadjustor/issues) and attach your log.
+
+`_forever_\WTF\Account\<account>\SavedVariables\Omniadjustor.lua`
+
+Part of [Jig Boltgrip's Toolkit](https://github.com/seriouslysean/JigBoltgripToolkit).

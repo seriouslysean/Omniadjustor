@@ -1,6 +1,6 @@
 ## Interface: 16001
 ## Title: Omniadjustor
-## Notes: Disenchant, pick locks and read scrolls from your bags with one key.
+## Notes: Taking too long when applying your skills? Omniadjustor picks the right one for the job, so you can get back to your adventure.
 ## Category: Jig Boltgrip's Toolkit
 ## Author: Jig Boltgrip
 ## Version: @project-version@
