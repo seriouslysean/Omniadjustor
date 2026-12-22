@@ -100,4 +100,4 @@ Decisions, this module's included, live in the toolkit's [docs/decisions/](https
 
 ## Checks
 
-Run `scripts/check` before every commit: the toolkit's shared module check (Lua 5.1 syntax, ShellCheck and shfmt, well-formed XML, `Bindings.xml` included, file modes, luacheck, conformance, the release build, and the busted specs on the source and the release build). Casting only runs in the client. What has been seen in game, and what has not, is in `docs/design.md`.
+Run `scripts/check` before every commit: the toolkit's shared module check (Lua 5.1 syntax, ShellCheck and shfmt, well-formed XML, `Bindings.xml` included, file modes, luacheck, conformance (as each class the code names, as a beta and as a release), and the busted specs). Casting only runs in the client. What has been seen in game, and what has not, is in `docs/design.md`.
