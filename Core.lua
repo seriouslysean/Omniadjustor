@@ -6,8 +6,8 @@ ns.L = LibStub("AceLocale-3.0"):GetLocale(addonName)
 local L = ns.L
 local toolkit = ns.toolkit
 
--- The addon's color in the toolkit family is a RAID_CLASS_COLORS key the other modules don't use. The working
--- build's version line names it "omni". The title's one capital alone ("o") reads as nothing.
+-- The addon's color in the toolkit family is a RAID_CLASS_COLORS key. The working build's version line names
+-- it "omni". The title's one capital alone ("o") reads as nothing.
 ns.module = toolkit:NewModule(addonName, "PALADIN")
 ns.module.short = "omni"
 

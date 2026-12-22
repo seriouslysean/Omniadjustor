@@ -5,7 +5,7 @@ local L = ns.L
 -- Commands rows. The kit adds the options entry.
 ns.commands = ns.commands or {}
 
--- Saved data upgrades, one function per step, in order (toolkit docs/standards.md, "Data").
+-- Saved data upgrades, one function per step, in order (toolkit docs/rules.md, "Saved data").
 local SCHEMA = 0
 local MIGRATIONS = {}
 

@@ -4,7 +4,7 @@
 local _, ns = ...
 
 -- The overlays are our own frames, only anchored to Blizzard's item buttons. Nothing of ours becomes a
--- child of their frames for gamepad navigation to find (toolkit standards, "Gamepad UI").
+-- child of their frames for gamepad navigation to find (toolkit docs/rules.md, "Gamepad UI").
 local holder = CreateFrame("Frame", nil, UIParent)
 -- Blizzard's bag frames are toplevel and are raised above everything else in their MEDIUM strata as they open, so
 -- a higher frame level in MEDIUM still draws under the items. HIGH is the strata Blizzard uses above them
@@ -100,7 +100,7 @@ local function Overlay(itemButton)
 		glow:Show()
 		overlay.Glow = glow
 		-- The action's icon in the slot's corner, a second signal beside the glow's color while Blizzard's colorblind
-		-- mode is on (kit rules.md, "Color is never the only signal").
+		-- mode is on (toolkit docs/rules.md, "Blizzard's form").
 		local icon = overlay:CreateTexture(nil, "OVERLAY")
 		icon:SetPoint("BOTTOMRIGHT", -2, 2)
 		icon:SetSize(ICON_SIZE, ICON_SIZE)
