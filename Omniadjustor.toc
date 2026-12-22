@@ -6,6 +6,7 @@
 ## Version: @project-version@
 ## X-License: GPL-3.0
 ## X-Website: https://github.com/seriouslysean/Omniadjustor
+## X-Curse-Project-ID: 1893316
 ## SavedVariables: OmniadjustorDB
 ## SavedVariablesPerCharacter: OmniadjustorCharDB
 ## IconTexture: Interface\AddOns\Omniadjustor\Art\Icon
