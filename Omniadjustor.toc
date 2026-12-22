@@ -8,7 +8,7 @@
 ## X-Website: https://github.com/seriouslysean/Omniadjustor
 ## SavedVariables: OmniadjustorDB
 ## SavedVariablesPerCharacter: OmniadjustorCharDB
-## IconTexture: Interface\Icons\Trade_Engineering
+## IconTexture: Interface\AddOns\Omniadjustor\Art\Icon
 ## AddonCompartmentFunc: JigBoltgripToolkit_OnAddonCompartmentClick
 ## AddonCompartmentFuncOnEnter: JigBoltgripToolkit_OnAddonCompartmentEnter
 ## AddonCompartmentFuncOnLeave: JigBoltgripToolkit_OnAddonCompartmentLeave
