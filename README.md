@@ -6,7 +6,7 @@
 
 Taking too long when applying your skills? Omniadjustor picks the right one for the job, so you can get back to your adventure.
 
-> The name's Jig Boltgrip! I make gadgets to make my life easier. Why, you ask? It's simple. I may be smart, but I'm a warrior at heart. Every second saved is another for smashing!
+> The name's Jig Boltgrip! When something bugs me, I make a gadget for it. Why, you ask? It's simple. I may be smart, but I'm a warrior at heart. Every second saved is another for smashing!
 >
 > My guild was about to crush a massive dragon. Ten minutes later, they were still fiddling! So I took an old multitool and crammed a few sprockets in it to speed 'em up. Now they can disenchant, lockpick, decipher or whatever else, and we can get back to the smashing!
 
