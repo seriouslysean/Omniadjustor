@@ -12,6 +12,10 @@ L["Allows you to disenchant items that are part of a set."] = true
 -- Each checkbox names the other.
 L["\"%s\" must also be enabled for epic items that are part of a set."] = true
 L["Usable Items"] = true
+-- An item's tooltip line. A spell's name completes the first, a key's the other two. The last follows a button's icon.
+L["<Click to %s>"] = true
+L["<Click to Use %s>"] = true
+L["Use %s"] = true
 L["clicks and whirs"] = true
 L["Servo-balancers tuned! Augmenting visual acuity of usable items!"] = true
 -- The keys' names are the client's own (CTRL_KEY_TEXT, ALT_KEY_TEXT), the same on every platform.

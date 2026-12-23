@@ -42,7 +42,9 @@ local dimmers = setmetatable({}, { __mode = "k" })
 -- Blizzard's own dim for an item that does not match (ItemButtonTemplate.lua, UpdateItemContextOverlayTextures).
 local DIM_ALPHA = 0.8
 -- The colorblind icon's side, in a 37 pixel slot. Large enough to read, small enough to leave the item's own icon seen.
-local ICON_SIZE = 14
+local ICON_SIZE = 20
+-- The dark edge around it, which parts it from the item's own art.
+local ICON_EDGE = 1
 -- The item button that glows in full: the hovered or selected one.
 local selected
 -- Blizzard lights a bag's items as the cursor rests on the bag's button (ContainerFrame.lua,
@@ -99,12 +101,17 @@ local function Overlay(itemButton)
 		-- The template is hidden until shown (ActionButtonSpellAlerts.xml). The overlay shows and hides it with itself.
 		glow:Show()
 		overlay.Glow = glow
-		-- The action's icon in the slot's corner, a second signal beside the glow's color while Blizzard's colorblind
+		-- The action's icon in the slot's top left, clear of the stack count at the bottom right. A second signal beside the glow's color while Blizzard's colorblind
 		-- mode is on (toolkit docs/rules.md, "Blizzard's form").
 		local icon = overlay:CreateTexture(nil, "OVERLAY")
-		icon:SetPoint("BOTTOMRIGHT", -2, 2)
+		icon:SetPoint("TOPLEFT", ICON_EDGE, -ICON_EDGE)
 		icon:SetSize(ICON_SIZE, ICON_SIZE)
 		overlay.Icon = icon
+		local edge = overlay:CreateTexture(nil, "ARTWORK")
+		edge:SetPoint("TOPLEFT", icon, -ICON_EDGE, ICON_EDGE)
+		edge:SetPoint("BOTTOMRIGHT", icon, ICON_EDGE, -ICON_EDGE)
+		edge:SetColorTexture(0, 0, 0)
+		overlay.IconEdge = edge
 		overlays[itemButton] = overlay
 	end
 	return overlay
@@ -138,6 +145,7 @@ local function PaintIcon(overlay, action)
 		overlay.Icon:SetTexture(icon)
 	end
 	overlay.Icon:SetShown(icon ~= nil)
+	overlay.IconEdge:SetShown(icon ~= nil)
 end
 
 local function ReadCollapsed(bag)

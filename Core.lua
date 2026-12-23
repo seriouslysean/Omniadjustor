@@ -173,19 +173,25 @@ local function TooltipItem(owner)
 	end
 end
 
--- During the takeover an item's tooltip ends with what the use key does, by the game's own icon and name: the spell, or
--- the key used on the box. The text is a second signal beside the glow's color. The game rebuilds a bag item's tooltip
--- from its data every 0.2 s and runs this each time, so the line stays (game.md, "Tooltips").
-local ICON_SIZE = 16
+-- During the takeover an item's tooltip ends with what the use key does, by the game's own name: the spell, or the key
+-- used on the box. The text is a second signal beside the glow's color. Blizzard's instruction line is green, in angle
+-- brackets for a click and with the button's icon on a controller (QuestMapFrame.lua, QuestMapLogTitleButton_OnEnter).
+-- The game rebuilds a bag item's tooltip from its data every 0.2 s and runs this each time, so the line stays (game.md,
+-- "Tooltips").
 function ns.AddActionLine(tooltip)
 	if tooltip ~= GameTooltip or not ns.TakeoverOn() then
 		return
 	end
 	local itemButton = TooltipItem(tooltip:GetOwner())
 	local action = itemButton and ns.MarkedAction(itemButton)
-	local name, icon = ns.ActionLabel(action)
-	if name and icon then
-		GameTooltip_AddColoredLine(tooltip, CreateSimpleTextureMarkup(icon, ICON_SIZE, ICON_SIZE) .. " " .. name, action.color)
+	local name = ns.ActionLabel(action)
+	if not name then
+		return
+	end
+	if toolkit.IsGamepadUI() then
+		GameTooltip_AddLineWithInputIcon(tooltip, action.itemID and L["Use %s"]:format(name) or name, GREEN_FONT_COLOR, GAMEPAD_FACE_BOTTOM)
+	else
+		GameTooltip_AddInstructionLine(tooltip, (action.itemID and L["<Click to Use %s>"] or L["<Click to %s>"]):format(name))
 	end
 end
 TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, ns.AddActionLine)

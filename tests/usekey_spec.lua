@@ -632,6 +632,8 @@ insulate("takeover look", function()
 			local found = {}
 			for _, frame in ipairs(covers) do
 				local icon = rawget(frame, "Icon")
+				-- The dark edge shows with the icon and never alone.
+				if icon then assert.equals(icon.shown, frame.IconEdge.shown) end
 				if icon and icon.shown then found[frame.target] = icon.file end
 			end
 			return found
@@ -906,8 +908,12 @@ insulate("takeover tooltip", function()
 	local function lines(case)
 		local ns = load()
 		local added = {}
-		rawset(_G, "GameTooltip_AddColoredLine", function(_, text, color) added[#added + 1] = { text, color } end)
-		rawset(_G, "CreateSimpleTextureMarkup", function(icon) return "|T" .. icon .. "|t" end)
+		rawset(_G, "GREEN_FONT_COLOR", "green")
+		rawset(_G, "GameTooltip_AddInstructionLine", function(_, text) added[#added + 1] = { text } end)
+		rawset(_G, "GameTooltip_AddLineWithInputIcon", function(_, text, color, key) added[#added + 1] = { text, color, key } end)
+		rawset(_G, "C_Item", { GetItemNameByID = function() return "Silver Skeleton Key" end,
+			GetItemIconByID = function() return 134237 end })
+		ns.toolkit.IsGamepadUI = function() return case.gamepad or false end
 		rawset(_G, "C_Spell", { GetSpellName = function() return "Disenchant" end,
 			GetSpellTexture = function() return 136244 end })
 		ns.TakeoverOn = function() return case.takeover end
@@ -918,11 +924,18 @@ insulate("takeover tooltip", function()
 		ns.AddActionLine(tooltip)
 		return added, ns
 	end
-	it("names the action with its icon in the takeover", function()
+	local KEY = { key = "key", itemID = 15869 }
+	it("says what a click does in the takeover", function()
 		local ns = load()
-		local added = lines({ takeover = true, action = ns.ACTIONS.disenchant })
-		assert.equals(1, #added)
-		assert.equals("|T136244|t Disenchant", added[1][1])
+		assert.same({ { "<Click to Disenchant>" } }, lines({ takeover = true, action = ns.ACTIONS.disenchant }))
+		assert.same({ { "<Click to Use Silver Skeleton Key>" } }, lines({ takeover = true, action = KEY }))
+	end)
+	it("shows the use button's icon on a controller", function()
+		local ns = load()
+		assert.same({ { "Disenchant", "green", GAMEPAD_FACE_BOTTOM } },
+			lines({ takeover = true, gamepad = true, action = ns.ACTIONS.disenchant }))
+		assert.same({ { "Use Silver Skeleton Key", "green", GAMEPAD_FACE_BOTTOM } },
+			lines({ takeover = true, gamepad = true, action = KEY }))
 	end)
 	it("adds nothing outside the takeover", function()
 		local ns = load()
