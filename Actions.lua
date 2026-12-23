@@ -128,7 +128,13 @@ local function ActionFor(bag, slot)
 	end
 	local range = levels and levels[info.quality]
 	if levels and not range then
-		return nil, "no action for this item"
+		if info.quality then
+			return nil, "no action for this item"
+		end
+		-- The quality comes with the item's data, which GetItemInfo asks the game for.
+		C_Item.GetItemInfo(itemID)
+		ns.awaited[itemID] = true
+		return nil, "item data not loaded"
 	end
 	if C_Container.GetContainerItemEquipmentSetInfo(bag, slot) then
 		return nil, "in an equipment set"

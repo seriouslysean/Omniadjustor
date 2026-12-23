@@ -7,6 +7,7 @@ local client = dofile("Libs/JigBoltgripToolkit/tests/stubs.lua")
 
 local ADDON = "Omniadjustor"
 rawset(_G, "SpellIsTargeting", function() return false end)
+rawset(_G, "SecureActionButton_ShouldUseOnKeyDown", function() return false end)
 local cvars = C_CVar
 rawset(cvars, "GetCVarBool", function() return false end)
 rawset(_G, "C_CVar", cvars)
@@ -76,6 +77,21 @@ insulate("use key", function()
 		ns.ForgetPlayer = function() forgot = forgot + 1 end
 		press(ns, true)
 		assert.equals(1, forgot)
+	end)
+	-- The down and the up of one key press each wrote a line.
+	it("logs one line a press", function()
+		for _, onDown in ipairs({ true, false }) do
+			local ns = load()
+			local lines = 0
+			ns.module.log = { beta = function(event) if event == "press" then lines = lines + 1 end end }
+			rawset(_G, "SecureActionButton_ShouldUseOnKeyDown", function() return onDown end)
+			ns.TargetSlot = function() return 0, 1 end
+			for _, down in ipairs({ true, false }) do
+				ns.button:GetScript("PreClick")(ns.button, "LeftButton", down)
+			end
+			assert.equals(1, lines)
+		end
+		rawset(_G, "SecureActionButton_ShouldUseOnKeyDown", function() return false end)
 	end)
 	-- Test Marks paints stand-ins on items no spell is for. A cast from one would act on the wrong item.
 	it("casts nothing for a Test Marks stand-in", function()
@@ -675,6 +691,29 @@ insulate("takeover look", function()
 		client.Fire("GET_ITEM_INFO_RECEIVED", 25, true)
 		nextFrame()
 		assert.equals(1, passes)
+	end)
+	-- Just after login a weapon had no quality yet, and stayed unmarked once it came.
+	it("waits for an item whose quality has not loaded", function()
+		local ns = load()
+		local quality, asked
+		rawset(_G, "C_Container", {
+			GetContainerItemID = function() return 1 end,
+			GetContainerItemInfo = function() return { itemID = 1, quality = quality } end,
+			GetContainerItemEquipmentSetInfo = function() return false end,
+			GetContainerItemQuestInfo = function() return { isQuestItem = false } end,
+		})
+		rawset(_G, "C_Item", {
+			GetItemInfoInstant = function() return 1, nil, nil, nil, nil, 2 end,
+			GetItemInfo = function(itemID) asked = itemID end,
+		})
+		rawset(_G, "C_SpellBook", { IsSpellKnown = function(spellID) return spellID == ns.ACTIONS.disenchant.value end })
+		assert.is_nil((ns.ActionFor(0, 1)))
+		assert.equals(1, asked)
+		assert.is_true(ns.awaited[1])
+		-- A loaded gray has no action, and nothing waits for it.
+		ns.awaited[1], quality = nil, 0
+		assert.is_nil((ns.ActionFor(0, 1)))
+		assert.is_nil(ns.awaited[1])
 	end)
 	-- The marks glowed through a fight, where the use key does nothing.
 	it("hides the marks for a fight and shows them after it", function()

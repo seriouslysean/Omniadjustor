@@ -76,9 +76,11 @@ local function Prepare(self, bag, slot, down, via)
 	else
 		reason = "no bag item selected or hovered"
 	end
-	-- One press runs this twice, down and up, and only one of them acts (SecureActionButton_OnClick).
-	ns.module.log.beta("press", "via", via, "down", down, "bag", bag, "slot", slot, "action", action and action.key,
-		"value", action and action.value, "reason", reason)
+	-- One press runs this twice, down and up, and only one of them acts (SecureActionButton_OnClick). That one is logged.
+	if down == SecureActionButton_ShouldUseOnKeyDown(self) then
+		ns.module.log.beta("press", "via", via, "bag", bag, "slot", slot, "action", action and action.key,
+			"value", action and action.value, "reason", reason)
+	end
 	if not action or action.greyed or action.test then
 		return
 	end

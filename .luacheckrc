@@ -13,7 +13,7 @@ read_globals = {
 	"GamepadBagBar", "KEYRING_CONTAINER", "NUM_TOTAL_BAG_FRAMES",
 	"CreateFrame", "Enum", "EventRegistry", "EventUtil", "GetBindingKey",
 	"GetBuildInfo", "InCombatLockdown", "ContainerFrameCombinedBags", "ContainerFrameContainer",
-	"DISABLED_FONT_COLOR", "ITEM_QUALITY_COLORS", "LibStub", "RAID_CLASS_COLORS", "RegisterStateDriver", "ROLL_DISENCHANT", "RunNextFrame", "SetOverrideBindingClick", "SpellIsTargeting",
+	"DISABLED_FONT_COLOR", "ITEM_QUALITY_COLORS", "LibStub", "RAID_CLASS_COLORS", "RegisterStateDriver", "ROLL_DISENCHANT", "RunNextFrame", "SecureActionButton_ShouldUseOnKeyDown", "SetOverrideBindingClick", "SpellIsTargeting",
 	"SmartNavigation", "UIParent", "UnitClassBase", "UnitLevel", "wipe",
 }
 files["tests"] = { std = "+busted" }
