@@ -12,7 +12,7 @@ read_globals = {
 	"C_AddOns", "C_Container", "C_Item", "C_SkillInfo", "C_SpellBook", "bit", "ClearOverrideBindings",
 	"GamepadBagBar", "KEYRING_CONTAINER", "NUM_TOTAL_BAG_FRAMES",
 	"CreateFrame", "Enum", "EventRegistry", "EventUtil", "GetBindingKey",
-	"GetBuildInfo", "InCombatLockdown", "ContainerFrameCombinedBags", "ContainerFrameContainer",
+	"GetBuildInfo", "GetTime", "InCombatLockdown", "ContainerFrameCombinedBags", "ContainerFrameContainer",
 	"DISABLED_FONT_COLOR", "ITEM_QUALITY_COLORS", "LibStub", "RAID_CLASS_COLORS", "RegisterStateDriver", "ROLL_DISENCHANT", "RunNextFrame", "SecureActionButton_ShouldUseOnKeyDown", "SetOverrideBindingClick", "SpellIsTargeting",
 	"SmartNavigation", "UIParent", "UnitClassBase", "UnitLevel", "wipe",
 }

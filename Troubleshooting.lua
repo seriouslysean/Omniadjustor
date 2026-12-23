@@ -33,15 +33,29 @@ end
 table.insert(ns.commands, { action = "status", description = "Show your keys and the selected item's action",
 	troubleshooting = true, run = Status })
 
--- What the game did with a press. Core.lua starts these with the log.
+-- What the game did with a press of ours. Core.lua starts these with the log. Any other cast or error is not ours to log.
 -- question game error: what the game answered to a press that cast nothing
 -- question spell cast: whether a press cast its spell
+-- Long enough for a press's cast to end, in seconds. The first cast after a press ends the wait.
+local PRESS_WAIT = 10
+local pressedAt
+function ns.WatchPress()
+	pressedAt = GetTime()
+end
+
+local function AfterPress()
+	return pressedAt ~= nil and GetTime() - pressedAt <= PRESS_WAIT
+end
+
 ns.workingEvents = {
 	UI_ERROR_MESSAGE = function(id, message)
-		ns.module.log.working("game error", "id", id, "message", message)
+		if AfterPress() then
+			ns.module.log.working("game error", "id", id, "message", message)
+		end
 	end,
 	UNIT_SPELLCAST_SUCCEEDED = function(unit, _, spellID)
-		if unit == "player" then
+		if unit == "player" and AfterPress() then
+			pressedAt = nil
 			ns.module.log.working("spell cast", "spell_id", spellID)
 		end
 	end,

@@ -101,6 +101,33 @@ insulate("use key", function()
 		end
 		rawset(_G, "SecureActionButton_ShouldUseOnKeyDown", function() return false end)
 	end)
+	-- 281 of 404 log lines on one run were casts and errors no press of ours caused. A player's build has none of this.
+	it("logs only the cast and the errors that follow a press", function()
+		local ns = load()
+		if not ns.workingEvents then return end
+		local logged, now = {}, 100
+		ns.module.log = { beta = function() end, working = function(event) logged[#logged + 1] = event end }
+		rawset(_G, "GetTime", function() return now end)
+		local function both()
+			ns.workingEvents.UI_ERROR_MESSAGE(1, "")
+			ns.workingEvents.UNIT_SPELLCAST_SUCCEEDED("player", nil, 1)
+		end
+		both()
+		press(ns, false)
+		both()
+		assert.same({}, logged)
+		rawset(_G, "SecureActionButton_ShouldUseOnKeyDown", function() return nil end)
+		press(ns, true)
+		ns.workingEvents.UNIT_SPELLCAST_SUCCEEDED("party1", nil, 1)
+		both()
+		both()
+		assert.same({ "game error", "spell cast" }, logged)
+		press(ns, true)
+		now = now + 11
+		both()
+		rawset(_G, "SecureActionButton_ShouldUseOnKeyDown", function() return false end)
+		assert.equals(2, #logged)
+	end)
 	-- Test Marks paints stand-ins on items no spell is for. A cast from one would act on the wrong item.
 	it("casts nothing for a Test Marks stand-in", function()
 		local ns = load()

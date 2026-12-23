@@ -25,7 +25,7 @@
 
 - They live in `Troubleshooting.lua`, which only a checkout or a test copy loads (`Omniadjustor.toc`, `.pkgmeta`). `/omniadjustor help` lists them.
 - `/boltgrip log` shows each addon's log for this session, `log all` adds the saved sessions, and `log clear` empties them.
-- A beta logs each press with its action and reason, marks changes and the takeover. A working build adds the pad keys, casts, timings and the game's error lines. A release logs only what the toolkit writes.
+- A beta logs each press with its action and reason, marks changes and the takeover. A working build adds the pad keys, timings, and the cast and the game's error lines that follow a press within 10 seconds. A release logs only what the toolkit writes.
 - Check Test Marks, under Working Build in the options, to give each item with no action a stand-in by item class. Weapons and armor take Disenchant, miscellaneous items Pick Lock, consumables and recipes Comprehend. Quest items show grey. A stand-in casts nothing, and its press is logged.
 
 ## Tools
