@@ -70,26 +70,34 @@ insulate("use key", function()
 		assert.same({ type = "stop" }, waiting)
 		assert.same({}, off)
 	end)
-	-- Fails if a press answers from the spells the last marks pass read.
-	it("reads the player again at each press", function()
+	-- A target left behind would be acted on by the next press, and the client blocks a change in a fight.
+	it("clears itself after a press, and sets nothing in a fight", function()
 		local ns = load()
-		local forgot = 0
-		ns.ForgetPlayer = function() forgot = forgot + 1 end
-		press(ns, true)
-		assert.equals(1, forgot)
+		local attributes = press(ns, true)
+		ns.button:GetScript("PostClick")(ns.button)
+		assert.same({}, attributes)
+		local writes = 0
+		ns.button.SetAttribute = function() writes = writes + 1 end
+		rawset(_G, "InCombatLockdown", function() return true end)
+		ns.button:GetScript("PreClick")(ns.button)
+		ns.button:GetScript("PostClick")(ns.button)
+		rawset(_G, "InCombatLockdown", function() return false end)
+		assert.equals(0, writes)
 	end)
-	-- The down and the up of one key press each wrote a line.
+	-- The down and the up of one key press each wrote a line. Only the half that acts writes one.
 	it("logs one line a press", function()
+		rawset(_G, "InCombatLockdown", function() return false end)
 		for _, onDown in ipairs({ true, false }) do
 			local ns = load()
-			local lines = 0
-			ns.module.log = { beta = function(event) if event == "press" then lines = lines + 1 end end }
+			local half, logged = nil, {}
+			ns.module.log = { beta = function(event) if event == "press" then logged[#logged + 1] = half end end }
 			rawset(_G, "SecureActionButton_ShouldUseOnKeyDown", function() return onDown end)
 			ns.TargetSlot = function() return 0, 1 end
 			for _, down in ipairs({ true, false }) do
+				half = down
 				ns.button:GetScript("PreClick")(ns.button, "LeftButton", down)
 			end
-			assert.equals(1, lines)
+			assert.same({ onDown }, logged)
 		end
 		rawset(_G, "SecureActionButton_ShouldUseOnKeyDown", function() return false end)
 	end)
@@ -130,7 +138,11 @@ local function disenchantPress(case)
 			return "name", "link", case.quality or 2, case.level or 20, 1, "", "", 1, "", 1, 1, 2, 7, 1, 0, case.set, false, ""
 		end,
 	})
-	rawset(_G, "C_SpellBook", { IsSpellKnown = function(spellID) return spellID == ns.ACTIONS.disenchant.value end })
+	local learned = not case.learnsLate
+	rawset(_G, "C_SpellBook", { IsSpellKnown = function(spellID) return learned and spellID == ns.ACTIONS.disenchant.value end })
+	-- The marks read the player before the press does.
+	ns.ActionFor(0, 1)
+	learned = true
 	local attributes = {}
 	ns.button.SetAttribute = function(_, key, value) attributes[key] = value end
 	ns.MarksOn = function() return true end
@@ -229,6 +241,8 @@ end)
 insulate("Disenchant", function()
 	for _, case in ipairs({
 		{ "casts on a weapon in the game's item levels", spell = 13262 },
+		-- Fails if a press answers from the spells the last marks pass read.
+		{ "reads the player again at each press", learnsLate = true, spell = 13262 },
 		{ "refuses a weapon below the lowest item level", level = 4 },
 		{ "refuses a weapon above the highest item level", level = 100 },
 		-- The game refuses these, one alone in the seed and one inside a run.
@@ -677,20 +691,27 @@ insulate("takeover look", function()
 	end)
 	-- Every item the client loaded for anything, 500 at a login, read the whole bags again.
 	it("reads the bags again only for an item the marks wait for", function()
-		local _, _, _, _, ns = looks(false)
+		local _, valid, _, _, ns, _, _, glowing = looks(false)
+		assert.is_true(glowing(valid))
 		rawset(_G, "EventRegistry", { RegisterCallback = function() end })
 		rawset(_G, "SmartNavigation", { RegisterCallback = function() end })
 		rawset(_G, "InCombatLockdown", function() return false end)
 		ns.InitMarks()
-		local passes = 0
-		ns.RefreshMarks = function() passes = passes + 1 end
+		local reads = 0
+		-- The data takes the marked item's action away.
+		ns.ActionFor = function() reads = reads + 1 end
 		ns.awaited[25] = true
 		client.Fire("GET_ITEM_INFO_RECEIVED", 26, true)
+		client.Fire("GET_ITEM_INFO_RECEIVED", 25, false)
 		nextFrame()
-		assert.equals(0, passes)
+		assert.equals(0, reads)
 		client.Fire("GET_ITEM_INFO_RECEIVED", 25, true)
 		nextFrame()
-		assert.equals(1, passes)
+		assert.is_false(glowing(valid))
+		reads = 0
+		client.Fire("GET_ITEM_INFO_RECEIVED", 25, true)
+		nextFrame()
+		assert.equals(0, reads)
 	end)
 	-- Just after login a weapon had no quality yet, and stayed unmarked once it came.
 	it("waits for an item whose quality has not loaded", function()
