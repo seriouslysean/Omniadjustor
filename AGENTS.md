@@ -15,8 +15,11 @@ This is a module of Jig Boltgrip's Toolkit.
 
 Check.
 
-- Run `scripts/check` before every push, which runs everything CI runs.
-- Turn the hook on once per clone with `git config core.hooksPath .githooks`, and never skip it.
+- Run only the specs that cover your change while you work.
+- Leave `scripts/check`, which runs everything CI runs, to the push, whose hook runs it once.
+- Turn the hook on once per clone with `git config core.hooksPath .githooks`, unless the machine's own pre-push hook already runs `scripts/check`.
+- Never skip the hook.
+- Run `scripts/check` by hand only where no hook runs it.
 - Copy a build into the game with `scripts/deploy-deck` or `scripts/deploy-mac`, never a link.
 - Give a new script its bit with `git update-index --chmod=+x`.
 
@@ -100,4 +103,4 @@ Decisions, this module's included, live in the toolkit's [docs/decisions/](https
 
 ## Checks
 
-Run `scripts/check` before every commit: the toolkit's shared module check (Lua 5.1 syntax, ShellCheck and shfmt, well-formed XML, `Bindings.xml` included, file modes, luacheck, conformance (as each class the code names, as a beta and as a release), and the busted specs). Casting only runs in the client. What has been seen in game, and what has not, is in `docs/design.md`.
+`scripts/check` runs the toolkit's shared module check (Lua 5.1 syntax, ShellCheck and shfmt, well-formed XML, `Bindings.xml` included, file modes, luacheck, conformance (as each class the code names, as a beta and as a release), and the busted specs). Casting only runs in the client. What has been seen in game, and what has not, is in `docs/design.md`.

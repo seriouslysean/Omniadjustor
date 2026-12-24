@@ -3,11 +3,12 @@
 ## Setup
 
 - Copy the working build into the Mac's game with `scripts/deploy-mac`, then `/reload`. Never link the repository into the game folder.
+- Turn on the pre-push hook once per clone with `git config core.hooksPath .githooks`, unless the machine's own pre-push hook already runs `scripts/check`.
 - Run checks on PUC Lua 5.1, built by the toolkit's `tools/setup-lua.sh`.
 
 ## Checks
 
-- Run `scripts/check`. The pre-push hook and CI run the same. Turn the hook on once per clone: `git config core.hooksPath .githooks`.
+- `scripts/check` runs the toolkit's shared module check. The pre-push hook and CI run the same.
 - The steps are the toolkit's `module-check.sh`: syntax, shell, XML (`Bindings.xml` included), file modes, luacheck, conformance (as each class the code names, as a beta and as a release), and the specs.
 - Add a global to `.luacheckrc` when the code first uses it.
 - Casting runs only in the client. The specs check what the use key chooses, not the cast.
