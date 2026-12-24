@@ -12,10 +12,9 @@ Taking too long when applying your skills? Omniadjustor picks the right one for 
 
 ## Features
 
-- Lights up the items in your bags you can disenchant, unlock or read
-- Takes care of the one you pick with one key
-- Dims everything else while you hold Alt
-- Leaves your equipment sets and legendaries alone
+- Lights up items you can disenchant, unlock or comprehend
+- Uses the right skill on the one you pick
+- Skips legendaries and your equipment sets
 - Works with a controller
 
 ## Settings
