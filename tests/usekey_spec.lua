@@ -933,7 +933,11 @@ end)
 -- Color was the only sign of what the use key would do on a glowing item.
 insulate("takeover tooltip", function()
 	local function lines(case)
+		local addLine
+		local processor = TooltipDataProcessor
+		rawset(_G, "TooltipDataProcessor", { AddTooltipPostCall = function(_, fn) addLine = fn end })
 		local ns = load()
+		rawset(_G, "TooltipDataProcessor", processor)
 		local added = {}
 		rawset(_G, "GREEN_FONT_COLOR", "green")
 		rawset(_G, "GameTooltip_AddInstructionLine", function(_, text) added[#added + 1] = { text } end)
@@ -946,9 +950,13 @@ insulate("takeover tooltip", function()
 		ns.TakeoverOn = function() return case.takeover end
 		ns.ActionFor = function() return case.action end
 		local owner = item(4)
+		if case.mouse then
+			ns.clicker.itemButton = owner
+			owner = ns.clicker
+		end
 		local tooltip = { GetOwner = function() return owner end }
 		rawset(_G, "GameTooltip", tooltip)
-		ns.AddActionLine(tooltip)
+		addLine(tooltip)
 		return added, ns
 	end
 	local KEY = { key = "key", itemID = 15869 }
@@ -956,6 +964,12 @@ insulate("takeover tooltip", function()
 		local ns = load()
 		assert.same({ { "<Click to Disenchant>" } }, lines({ takeover = true, action = ns.ACTIONS.disenchant }))
 		assert.same({ { "<Click to Use Silver Skeleton Key>" } }, lines({ takeover = true, action = KEY }))
+	end)
+	-- With the mouse, our own button lies over the item and owns the tooltip.
+	it("says it on our button over the item", function()
+		local ns = load()
+		assert.same({ { "<Click to Disenchant>" } },
+			lines({ takeover = true, mouse = true, action = ns.ACTIONS.disenchant }))
 	end)
 	it("shows the use button's icon on a controller", function()
 		local ns = load()
