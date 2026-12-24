@@ -156,7 +156,7 @@ local function disenchantPress(case)
 	rawset(Enum, "ItemQuality", { Epic = 4 })
 	rawset(_G, "ITEM_QUALITY_COLORS", { [4] = { color = {} } })
 	local ns = load()
-	ns.charDB = { allowEpics = case.allowEpics or false, allowItemSets = case.allowItemSets or false }
+	ns.options = { allowEpics = case.allowEpics or false, allowItemSets = case.allowItemSets or false }
 	rawset(_G, "C_Container", {
 		GetContainerItemID = function() return case.id or 1 end,
 		GetContainerItemInfo = function() return { itemID = case.id or 1, quality = case.quality or 2 } end,
@@ -327,7 +327,7 @@ insulate("pad keys", function()
 		end)
 		local ns = load()
 		rawset(_G, "CreateFrame", real)
-		ns.db, ns.charDB = {}, {}
+		ns.db, ns.options = {}, {}
 		ns.BagsOpen = function() return not case.closed end
 		ns.TakeoverOn = function() return case.takeover or false end
 		local footer = { Refresh = function() end }
@@ -439,7 +439,7 @@ end)
 insulate("login", function()
 	it("never asks Blizzard's bag functions whether a bag is open", function()
 		local ns, asked, kept = load(), {}, {}
-		ns.db, ns.charDB = {}, {}
+		ns.db, ns.options = {}, {}
 		for name, value in pairs({
 			IsAnyBagOpen = function() asked[#asked + 1] = "IsAnyBagOpen" end,
 			IsBagOpen = function() asked[#asked + 1] = "IsBagOpen" end,
@@ -474,7 +474,7 @@ end
 
 local function takeoverCase(case)
 	local ns = load()
-	ns.charDB, ns.db = { takeoverToggle = case.toggle or false }, {}
+	ns.options, ns.db = { takeoverToggle = case.toggle or false }, {}
 	local attributes, shown = {}, false
 	ns.clicker.SetAttribute = function(_, key, value) attributes[key] = value end
 	ns.clicker.Show = function() shown = true end
@@ -868,7 +868,7 @@ insulate("interface switch", function()
 		end)
 		local ns = load()
 		rawset(_G, "CreateFrame", real)
-		ns.db, ns.charDB = {}, {}
+		ns.db, ns.options = {}, {}
 		rawset(_G, "InCombatLockdown", function() return false end)
 		ns.BagsOpen = function() return true end
 		ns.AnyAction = function() return true end
@@ -1014,7 +1014,7 @@ end)
 insulate("bags opened with Alt held", function()
 	local function opened(case)
 		local ns, callbacks, open = load(), {}, false
-		ns.db, ns.charDB = {}, { takeoverToggle = case.toggle or false }
+		ns.db, ns.options = {}, { takeoverToggle = case.toggle or false }
 		ns.RefreshMarks = function() end
 		ns.AnyAction = function() return true end
 		for name, value in pairs({

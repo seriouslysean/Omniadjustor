@@ -140,7 +140,7 @@ ns.clicker = clicker
 
 -- Hold: Alt let go with no event for it, as outside the game window. The takeover is still on, and a plain click would act.
 local function AltLost()
-	return ns.TakeoverOn() and not toolkit.IsGamepadUI() and not ns.charDB.takeoverToggle and not IsAltKeyDown()
+	return ns.TakeoverOn() and not toolkit.IsGamepadUI() and not ns.options.takeoverToggle and not IsAltKeyDown()
 end
 
 -- Only the slot the button shows now. A bag closed or redrawn under a held Alt can leave ours over another or no item.
@@ -255,7 +255,7 @@ function SetTakeover(on, reason)
 	if ns.TakeoverOn() then
 		toolkit:SayOnce(ns.module, ns.db, "takeoverTold", ns.voice.takeover)
 	end
-	ns.module.log.beta("takeover", "on", ns.TakeoverOn(), "toggle", ns.charDB and ns.charDB.takeoverToggle or false,
+	ns.module.log.beta("takeover", "on", ns.TakeoverOn(), "toggle", ns.options and ns.options.takeoverToggle or false,
 		"reason", reason)
 	ns.PlaceClicker(ns.TakeoverOn() and ns.hovered or nil)
 	ApplyBindings()
@@ -269,7 +269,7 @@ local function ModifiersChanged()
 	if toolkit.IsGamepadUI() then
 		return
 	end
-	if ns.charDB and ns.charDB.takeoverToggle then
+	if ns.options and ns.options.takeoverToggle then
 		local both = IsAltKeyDown() and IsControlKeyDown()
 		if both and not comboDown then
 			SetTakeover(not ns.TakeoverOn())
@@ -386,7 +386,7 @@ local Later = toolkit:Coalesce(ns.module, function()
 	if not ns.BagsOpen() then
 		SetTakeover(false, "bags_closed")
 	-- Hold: Alt already down as the bags open hands them over, with no second press.
-	elseif not toolkit.IsGamepadUI() and not ns.charDB.takeoverToggle and IsAltKeyDown() then
+	elseif not toolkit.IsGamepadUI() and not ns.options.takeoverToggle and IsAltKeyDown() then
 		SetTakeover(true)
 	end
 end, nil, "bags opened or closed")

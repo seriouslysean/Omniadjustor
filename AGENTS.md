@@ -68,7 +68,7 @@ Skills are in the toolkit repository, cloned beside the module, at `.claude/skil
 
 - Every cast is a player key press on a secure button, set up in PreClick and cleared in PostClick, out of combat only.
 - Identify items by ID and game data, never by names or tooltip text. Item tables come from `tools/seed.py`.
-- Items in an equipment set are never acted on. Disenchant takes epics and item set pieces only while the character's options allow them, and never a legendary. An item whose data has not loaded is refused.
+- Items in an equipment set are never acted on. Disenchant takes epics and item set pieces only while the options allow them, and never a legendary. An item whose data has not loaded is refused.
 - The controller takeover (right stick press, then A) applies only while the cursor is in the bags. In it, X and Y do nothing.
 - No takeover, on any device, while a vendor is open.
 - Write docs and comments imperatively in one voice: no third person, no attributions or quotes of who decided (toolkit decision 0081).

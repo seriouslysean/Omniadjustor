@@ -9,12 +9,11 @@ ns.commands = ns.commands or {}
 local SCHEMA = 0
 local MIGRATIONS = {}
 
--- Per character, and off. A wrong press destroys the item.
-local CHARACTER_DEFAULTS = { allowEpics = false, allowItemSets = false, takeoverToggle = false }
-
 EventUtil.ContinueOnAddOnLoaded(addonName, function()
-	ns.db, ns.charDB = ns.toolkit:LoadSaved(ns.module, addonName .. "DB", { schema = SCHEMA, migrations = MIGRATIONS,
-		defaults = {}, character = addonName .. "CharDB", characterDefaults = CHARACTER_DEFAULTS })
+	ns.db = ns.toolkit:LoadSaved(ns.module, addonName .. "DB", { schema = SCHEMA, migrations = MIGRATIONS,
+		defaults = {}, character = addonName .. "CharDB" })
+	-- Every option is read here: the account's set, or this character's own once it has one.
+	ns.options = ns.toolkit:CharacterSettings(ns.module, ns.db)
 	-- Listed at load, so the toolkit's Once-Only Lines reset clears it before the takeover ever starts.
 	ns.toolkit:RememberOnce(ns.module, ns.db, "takeoverTold")
 end)
@@ -26,19 +25,19 @@ local BOTH_NEEDED = L["\"%s\" must also be enabled for epic items that are part 
 function ns.InitSettings()
 	local toolkit = ns.toolkit
 	local module = toolkit:RegisterModule(addonName)
-	toolkit:BuildOptions(module, ns.charDB, {
+	toolkit:BuildOptions(module, ns.options, {
+		-- Both off. A wrong press destroys the item.
 		{ heading = ROLL_DISENCHANT, place = "features", rows = {
-			{ kind = "checkbox", key = "allowEpics", label = L["Disenchant Epics"], default = CHARACTER_DEFAULTS.allowEpics,
+			{ kind = "checkbox", key = "allowEpics", label = L["Disenchant Epics"], default = false,
 				tooltip = L["Allows you to disenchant epic items."],
 				note = BOTH_NEEDED:format(L["Disenchant Item Sets"]), onChange = ns.RefreshItems },
-			{ kind = "checkbox", key = "allowItemSets", label = L["Disenchant Item Sets"],
-				default = CHARACTER_DEFAULTS.allowItemSets,
+			{ kind = "checkbox", key = "allowItemSets", label = L["Disenchant Item Sets"], default = false,
 				tooltip = L["Allows you to disenchant items that are part of a set."],
 				note = BOTH_NEEDED:format(L["Disenchant Epics"]), onChange = ns.RefreshItems },
 		} },
 		-- Blizzard's own words and default for the same choice on its HUD Modifier (Gamepad.lua). Hold unless checked.
 		{ heading = L["Usable Items"], place = "features", rows = {
-			{ kind = "checkbox", key = "takeoverToggle", label = GAMEPAD_MODIFIER_TOGGLE, default = CHARACTER_DEFAULTS.takeoverToggle,
+			{ kind = "checkbox", key = "takeoverToggle", label = GAMEPAD_MODIFIER_TOGGLE, default = false,
 				tooltip = L["Press %s and %s together to show or hide usable items, instead of holding %s."]:format(CTRL_KEY_TEXT, ALT_KEY_TEXT, ALT_KEY_TEXT) },
 			-- A key binding row shows no tooltip or note. The binding's name says what the key does.
 			{ kind = "keybinding", binding = ns.MARKS_BINDING },
@@ -57,8 +56,8 @@ function ns.module.state()
 	end
 	local pairsList = { "use_key", Bound(ns.BINDING), "marks_key", Bound(ns.MARKS_BINDING),
 		"controller_style", ns.toolkit.IsGamepadUI() and true or false,
-		"allow_epics", ns.charDB.allowEpics, "allow_item_sets", ns.charDB.allowItemSets,
-		"takeover_toggle", ns.charDB.takeoverToggle }
+		"allow_epics", ns.options.allowEpics, "allow_item_sets", ns.options.allowItemSets,
+		"takeover_toggle", ns.options.takeoverToggle }
 	for _, key in ipairs(ns.ACTION_KEYS) do
 		table.insert(pairsList, "knows_" .. key:lower())
 		table.insert(pairsList, ns.KnownSpell(ns.ACTIONS[key].value) and true or false)

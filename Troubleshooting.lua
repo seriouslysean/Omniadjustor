@@ -19,7 +19,7 @@ local function Status()
 		"Use key: " .. Keys(ns.BINDING) .. ", marks key: " .. Keys(ns.MARKS_BINDING),
 		"Controller style: " .. tostring(toolkit.IsGamepadUI()),
 		"Bags open: " .. tostring(ns.BagsOpen()) .. ", marks on: " .. tostring(ns.MarksOn())
-			.. ", takeover on: " .. tostring(ns.TakeoverOn()) .. ", press to toggle: " .. tostring(ns.charDB.takeoverToggle),
+			.. ", takeover on: " .. tostring(ns.TakeoverOn()) .. ", press to toggle: " .. tostring(ns.options.takeoverToggle),
 		("Selected item: bag %s slot %s, action %s"):format(tostring(bag), tostring(slot),
 			action and (action.key .. " " .. tostring(action.value or reason)) or tostring(reason)),
 	}
@@ -101,7 +101,7 @@ ns.testMarksSection = { heading = "Working Build", place = "working", rows = {
 
 -- Test Marks left on keeps its marks through a reload.
 function ns.StartTestMarks()
-	if ns.charDB.testMarks then
+	if ns.options.testMarks then
 		ns.TestAction = TestAction
 	end
 end

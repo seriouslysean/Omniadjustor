@@ -21,11 +21,10 @@ Taking too long when applying your skills? Omniadjustor picks the right one for 
 
 You'll find these under AddOns, in Jig Boltgrip's Toolkit.
 
+- **Character Specific Settings** lets one character keep its own settings
 - **Disenchant Epics** and **Disenchant Item Sets** let it disenchant those too. Both are off until you check them
 - **Press to Toggle** lets you press Ctrl and Alt together instead of holding Alt
 - **Toggle Usable Items** and **Use on Selected Item** are keys you can set. On a controller, press the right stick with your bags open, then pick an item
-
-Each character keeps its own settings.
 
 ## Install
 

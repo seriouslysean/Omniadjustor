@@ -175,10 +175,10 @@ local function ActionFor(bag, slot)
 	if level < range[1] or level > range[2] then
 		return ns.GREYED, ("item level %d, Disenchant takes %d to %d"):format(level, range[1], range[2])
 	end
-	if info.quality == Enum.ItemQuality.Epic and not ns.charDB.allowEpics then
+	if info.quality == Enum.ItemQuality.Epic and not ns.options.allowEpics then
 		return ns.GREYED, "epic, Disenchant Epics is off"
 	end
-	if setID and not ns.charDB.allowItemSets then
+	if setID and not ns.options.allowItemSets then
 		return ns.GREYED, ("in item set %d, Disenchant Item Sets is off"):format(setID)
 	end
 	return ns.ACTIONS.disenchant

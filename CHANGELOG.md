@@ -13,6 +13,6 @@ First beta.
 - See what a click or button press does in a glowing item's tooltip while the rest is dimmed
 - See the action's icon on each mark while Blizzard's colorblind mode is on
 - See grey marks on items your skill, your options or the game refuse
-- Choose for each character whether to disenchant epics and item sets, both off
+- Choose whether to disenchant epics and item sets, both off
 - Never disenchant legendaries or touch equipment set items
 - Keep a log while you play to attach to a bug report
