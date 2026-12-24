@@ -35,6 +35,7 @@ table.insert(ns.commands, { action = "status", description = "Show your keys and
 
 -- What the game did with a press of ours. Core.lua starts these with the log. Any other cast or error is not ours to log.
 -- question game error: what the game answered to a press that cast nothing
+-- question glow: whether a glow the player can't see has no size, or a loop that stopped or shows nothing
 -- question spell cast: whether a press cast its spell
 -- Long enough for a press's cast to end, in seconds. The first cast after a press ends the wait.
 local PRESS_WAIT = 10

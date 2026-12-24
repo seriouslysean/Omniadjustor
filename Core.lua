@@ -357,6 +357,9 @@ function ApplyBindings(retake)
 		padState = pad
 		owner:SetAttribute("state-pad", pad)
 		ns.module.log.working("pad keys", "state", pad)
+		if pad == "takeover" and ns.module.log.WORKING then
+			ns.LogGlow()
+		end
 	-- Blizzard binds no stick press, so only the takeover's face buttons need taking back.
 	elseif retake and pad == "takeover" then
 		owner:Execute([[ self:RunAttribute("_retake") ]])

@@ -81,6 +81,14 @@ local function HideOverlay(overlay)
 	overlay.Glow.ProcLoop:Stop()
 end
 
+-- Sized from the item button, in our scale. Blizzard scales a crowded bag down (ContainerFrame.lua). Never sized
+-- from the overlay, whose size follows the button's anchors, and Blizzard clears those (design.md, "Marks").
+local function SizeGlow(overlay, itemButton)
+	local width, height = itemButton:GetSize()
+	local scale = GLOW_SCALE * itemButton:GetEffectiveScale() / overlay:GetEffectiveScale()
+	overlay.Glow:SetSize(width * scale, height * scale)
+end
+
 local function Overlay(itemButton)
 	local overlay = overlays[itemButton]
 	if not overlay then
@@ -89,10 +97,10 @@ local function Overlay(itemButton)
 		overlay:SetFrameLevel(itemButton:GetFrameLevel() + OVERLAY_LEVELS)
 		overlay:SetAllPoints(itemButton)
 		local glow = CreateFrame("Frame", nil, overlay, "ActionButtonSpellAlertTemplate")
+		overlay.Glow = glow
 		glow:SetPoint("CENTER")
-		-- Sized from the overlay, in our scale. Blizzard scales a crowded bag down (ContainerFrame.lua).
-		overlay:SetScript("OnSizeChanged", function(_, width, height)
-			glow:SetSize(width * GLOW_SCALE, height * GLOW_SCALE)
+		overlay:SetScript("OnSizeChanged", function()
+			SizeGlow(overlay, itemButton)
 		end)
 		-- The loop alone, without the opening burst. The atlas is gold. Desaturated, the vertex color gives
 		-- each action its own.
@@ -100,7 +108,6 @@ local function Overlay(itemButton)
 		glow.ProcLoopFlipbook:SetDesaturated(true)
 		-- The template is hidden until shown (ActionButtonSpellAlerts.xml). The overlay shows and hides it with itself.
 		glow:Show()
-		overlay.Glow = glow
 		-- The action's icon in the slot's top left, clear of the stack count at the bottom right. A second signal beside the glow's color while Blizzard's colorblind
 		-- mode is on (toolkit docs/rules.md, "Blizzard's form").
 		local icon = overlay:CreateTexture(nil, "OVERLAY")
@@ -219,6 +226,7 @@ local function Paint(itemButton, want)
 		Dimmer(itemButton):Show()
 	elseif want then
 		local overlay = Overlay(itemButton)
+		SizeGlow(overlay, itemButton)
 		overlay.Glow.ProcLoopFlipbook:SetVertexColor(want.color:GetRGB())
 		overlay.Glow:SetAlpha(itemButton == selected and 1 or UNSELECTED_ALPHA)
 		PaintIcon(overlay, want)
@@ -290,6 +298,18 @@ local function Select(now)
 	selected = now
 	SetStrength(old, UNSELECTED_ALPHA)
 	SetStrength(now, 1)
+end
+
+-- One marked item's glow as the game has it, for the working log.
+function ns.LogGlow()
+	for itemButton, action in pairs(painted) do
+		if action ~= DIM then
+			local glow = overlays[itemButton].Glow
+			ns.module.log.working("glow", "visible", glow:IsVisible(), "width", glow:GetWidth(),
+				"playing", glow.ProcLoop:IsPlaying(), "loop_alpha", (glow.ProcLoopFlipbook:GetAlpha()))
+			return
+		end
+	end
 end
 
 -- Paint every open bag's items again, and clear any overlay left on a button that is gone.

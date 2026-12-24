@@ -8,6 +8,12 @@ local client = dofile("Libs/JigBoltgripToolkit/tests/stubs.lua")
 local ADDON = "Omniadjustor"
 rawset(_G, "SpellIsTargeting", function() return false end)
 rawset(_G, "SecureActionButton_ShouldUseOnKeyDown", function() return false end)
+local makeFrame = CreateFrame
+rawset(_G, "CreateFrame", function(...)
+	local frame = makeFrame(...)
+	frame.GetEffectiveScale = function() return 1 end
+	return frame
+end)
 local cvars = C_CVar
 rawset(cvars, "GetCVarBool", function() return false end)
 rawset(_G, "C_CVar", cvars)
@@ -462,7 +468,7 @@ local function item(slot)
 	return { buttonContext = "ButtonContext_ContainerFrameItemButton", IsForbidden = function() return false end,
 		IsVisible = function() return true end, GetBagID = function() return 0 end, GetID = function() return slot end,
 		GetFrameStrata = function() return "MEDIUM" end, GetFrameLevel = function() return 1 end,
-		GetSize = function() return 37, 37 end,
+		GetSize = function() return 37, 37 end, GetEffectiveScale = function() return 1 end,
 		BagIndicator = { SetAlpha = function(self, alpha) self.alpha = alpha end } }
 end
 
@@ -671,7 +677,12 @@ insulate("takeover look", function()
 			end
 			return false
 		end
-		return dimmed, valid, invalid, bagButton, ns, icons(), icons, glowing
+		local function overlayOf(button)
+			for _, frame in ipairs(covers) do
+				if rawget(frame, "Icon") and frame.target == button then return frame end
+			end
+		end
+		return dimmed, valid, invalid, bagButton, ns, icons(), icons, glowing, overlayOf
 	end
 	-- Fails if the takeover leaves an invalid item clickable, or covers a valid one.
 	it("dims and disables only the invalid item", function()
@@ -696,6 +707,17 @@ insulate("takeover look", function()
 		ns.MarkTakeover(false)
 		assert.equals(1, invalid.BagIndicator.alpha)
 		assert.equals(1, valid.BagIndicator.alpha)
+	end)
+	-- The rings were gone from the second takeover on, once the bags had closed during the first.
+	it("keeps the glow's size after the bags close in the takeover", function()
+		local _, valid, _, _, ns, _, _, _, overlayOf = looks(true)
+		local overlay = overlayOf(valid)
+		local width
+		overlay.Glow.SetSize = function(_, w) width = w end
+		overlay:GetScript("OnSizeChanged")(overlay, 0, 0)
+		ns.MarkTakeover(false)
+		ns.MarkTakeover(true)
+		assert.is_true(width > 37)
 	end)
 	-- Color alone told one action from another, with Blizzard's colorblind mode on.
 	it("shows the action's icon on a mark in colorblind mode", function()
