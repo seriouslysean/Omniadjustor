@@ -56,6 +56,36 @@ function ns.NeverDisenchant(itemID)
 	return false
 end
 
+-- What a Disenchant press taught. The seed misses items (docs/design.md, "Seed tables"), so one the game refused is kept
+-- with the client build that refused it. A new build can change which items disenchant, so there it is tried again.
+-- The answer to a press comes at once, in seconds. Later, it may be to a Disenchant the player cast.
+local ANSWER_WAIT = 2
+local tried, triedAt
+function ns.TriedDisenchant(itemID)
+	tried, triedAt = itemID, GetTime()
+end
+
+local function Refused(itemID)
+	local refused = ns.db and ns.db.refused
+	return refused ~= nil and refused[itemID] ~= nil and refused[itemID] == select(2, GetBuildInfo())
+end
+
+-- The game sends its own text with no item, so the item is the last one pressed.
+function ns.GameError(_, message)
+	local itemID = tried
+	if not itemID or message ~= SPELL_FAILED_CANT_BE_DISENCHANTED then
+		return
+	end
+	tried = nil
+	if GetTime() - triedAt > ANSWER_WAIT then
+		return
+	end
+	ns.db.refused = ns.db.refused or {}
+	ns.db.refused[itemID] = select(2, GetBuildInfo())
+	ns.module.log.beta("disenchant refused", "item", itemID)
+	ns.RefreshItems()
+end
+
 -- What every item's answer shares: the player's spells and ranks, and the lockbox keys they hold and may use, lowest lock
 -- first. Read when an item first asks, and kept until ns.ForgetPlayer, so a pass over the bags reads it once.
 local player
@@ -119,7 +149,7 @@ local function ActionFor(bag, slot)
 	local lockNeed, scrollNeed = ns.LOCKBOXES[itemID], ns.SCROLLS[itemID]
 	local levels = not lockNeed and not scrollNeed and known.disenchant
 		and ns.DISENCHANT_LEVELS[select(6, C_Item.GetItemInfoInstant(itemID))]
-	if not (lockNeed or scrollNeed or levels and not ns.NeverDisenchant(itemID)) then
+	if not (lockNeed or scrollNeed or levels and not ns.NeverDisenchant(itemID) and not Refused(itemID)) then
 		return nil, "no action for this item"
 	end
 	local info = C_Container.GetContainerItemInfo(bag, slot)

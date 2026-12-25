@@ -85,6 +85,9 @@ local function Prepare(self, bag, slot, down, via)
 	if not action or action.greyed or action.test then
 		return
 	end
+	if acts and action == ns.ACTIONS.disenchant then
+		ns.TriedDisenchant(C_Container.GetContainerItemID(bag, slot))
+	end
 	-- Troubleshooting.lua, which no player's build loads.
 	if acts and ns.WatchPress then
 		ns.WatchPress()
@@ -421,6 +424,7 @@ events = toolkit:EventFrame(ns.module, {
 		SetTakeover(false, "combat")
 		ns.MarksInFight(true)
 	end,
+	UI_ERROR_MESSAGE = function(...) ns.GameError(...) end,
 	MERCHANT_SHOW = function()
 		vendorOpen = true
 		SetTakeover(false, "vendor")

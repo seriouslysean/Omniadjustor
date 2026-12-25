@@ -134,6 +134,34 @@ insulate("use key", function()
 		rawset(_G, "SecureActionButton_ShouldUseOnKeyDown", function() return false end)
 		assert.equals(2, #logged)
 	end)
+	-- The seed misses items the game refuses, so one kept glowing however often it was pressed.
+	it("learns an item the game refuses to disenchant", function()
+		local ns, now, build = load(), 100, "71619"
+		ns.db, ns.module.log, ns.RefreshItems = {}, { beta = function() end }, function() end
+		rawset(_G, "GetTime", function() return now end)
+		rawset(_G, "GetBuildInfo", function() return "1.60.1", build end)
+		rawset(_G, "SPELL_FAILED_CANT_BE_DISENCHANTED", "refused")
+		rawset(_G, "SecureActionButton_ShouldUseOnKeyDown", function() return nil end)
+		rawset(_G, "C_Container", { GetContainerItemID = function() return 1 end,
+			GetContainerItemInfo = function() return { itemID = 1, isLocked = true } end })
+		rawset(_G, "C_Item", { GetItemInfoInstant = function() return 1, nil, nil, nil, nil, 2 end })
+		rawset(_G, "C_SpellBook", { IsSpellKnown = function(id) return id == 13262 end })
+		local ActionFor = ns.ActionFor
+		local function reason() return (select(2, ActionFor(0, 1))) end
+		-- Any other error, and an answer too late to be ours, teach nothing.
+		press(ns, true)
+		ns.GameError(57, "Interrupted")
+		now = now + 3
+		ns.GameError(57, "refused")
+		assert.equals("item busy", reason())
+		press(ns, true)
+		ns.GameError(57, "refused")
+		assert.equals("no action for this item", reason())
+		-- A new client build is asked again.
+		build = "71700"
+		assert.equals("item busy", reason())
+		rawset(_G, "SecureActionButton_ShouldUseOnKeyDown", function() return false end)
+	end)
 	-- Test Marks paints stand-ins on items no spell is for. A cast from one would act on the wrong item.
 	it("casts nothing for a Test Marks stand-in", function()
 		local ns = load()

@@ -79,11 +79,24 @@ Waiting for item data uses `GET_ITEM_INFO_RECEIVED`, only for an item the marks 
 | `NO_DISENCHANT` | `ItemSparse`, `Item` | Weapon or armor (`ClassID` 2, 4), quality 2 to 4, with `Flags_0 & 0x8000`. Kept as runs of IDs, first and last, since most are neighbours |
 | `DISENCHANT_LEVELS` | `ItemDisenchantLoot` | Per class and quality 2 to 4, the lowest `MinLevel` and highest `MaxLevel`. A skill, a subclass row or a gap is refused. On 1.60.1.71542 every row needs skill 0 (greens and blues 5 to 99, epics 40 to 99) |
 
-- The `ItemSparse` export is incomplete. On 1.60.1.71542, 11,157 of 19,083 weapon and armor rows in `Item` have no `ItemSparse` row, the Wailing Caverns "of the Fang" set (10410 to 10413, 6473) among them. A missing `NO_DISENCHANT` item shows as disenchantable and the game refuses the cast.
+- The `ItemSparse` export is incomplete. On 1.60.1.71542, 11,157 of 19,083 weapon and armor rows in `Item` have no `ItemSparse` row, the Wailing Caverns "of the Fang" set (10410 to 10413, 6473) among them. A missing `NO_DISENCHANT` item glows until its first press. The game refuses the cast, and `UI_ERROR_MESSAGE` brings the client's own text (`SPELL_FAILED_CANT_BE_DISENCHANTED`, in GlobalStrings for 1.60.1.71619). The item is kept in `OmniadjustorDB.refused` and loses its glow. Spec: "learns an item the game refuses to disenchant".
 - Unobtainable rows (test and deprecated items) cost nothing. No player holds them.
 - Spells on Forever 1.60.1: Disenchant 13262, Pick Lock 1804 (skill line 633), Comprehend Scroll 1296017 (skill line 3012).
 
+What the game can say at run time, read from its API documentation and data tables for 1.60.1.71619:
+
+| Table | Can the game say it? | So |
+|---|---|---|
+| `LOCKBOXES` | No. The API has no lock or lock skill. A box is class 15 subclass 0, shared with other junk. Only the tooltip's text names them, and text is never read | Stays |
+| `KEYS`, the lock each opens | No. The spell on the item has no public lock value | Stays |
+| `KEYS`, what its user needs | Perhaps, as `C_Item.IsUsableItem`. Unproven | Stays until a key is seen to answer it |
+| `SCROLLS` | No. A scroll is class 0 subclass 4, shared with every other scroll, and has no spell to read | Stays |
+| `NO_DISENCHANT` | Only by a refused press | Learned from presses, on top of the table. The table goes once a refusal is seen in game |
+| `DISENCHANT_LEVELS` | Only by a refused press | Stays. Its six ranges cost nothing, and spare a press on each low item |
+
 ## Not seen in game
+
+- Whether a refused Disenchant sends `SPELL_FAILED_CANT_BE_DISENCHANTED`. Test: press a green item the seed marks as not disenchantable, with its row taken out of a test build. The log says `disenchant refused` with the item, and its glow goes.
 
 - Whether `C_Item.GetItemInfo` gives a `setID` for an item set piece, and `GET_ITEM_INFO_RECEIVED` turns a grey unloaded item to its action.
 - Whether `ItemDisenchantLoot`'s levels are item levels. Guides for this client disagree between item level and required level.
