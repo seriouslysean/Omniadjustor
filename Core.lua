@@ -219,7 +219,7 @@ end)
 function ns.HideClicker()
 	clicker:Hide()
 	clicker:ClearAllPoints()
-	clicker.bag, clicker.slot, clicker.itemButton, clicker.action = nil, nil, nil, nil
+	clicker.bag, clicker.slot, clicker.itemButton = nil, nil, nil
 end
 
 -- Over the item under the mouse during the takeover, if that item is valid. Hidden otherwise. A controller acts with A,
@@ -234,7 +234,7 @@ function ns.PlaceClicker(itemButton)
 		ns.HideClicker()
 		return
 	end
-	clicker.bag, clicker.slot, clicker.itemButton, clicker.action = itemButton:GetBagID(), itemButton:GetID(), itemButton, action
+	clicker.bag, clicker.slot, clicker.itemButton = itemButton:GetBagID(), itemButton:GetID(), itemButton
 	clicker:SetFrameStrata(ns.ABOVE_BAGS)
 	clicker:SetFrameLevel(itemButton:GetFrameLevel() + 10)
 	clicker:ClearAllPoints()
