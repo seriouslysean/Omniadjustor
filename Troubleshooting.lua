@@ -62,8 +62,9 @@ ns.workingEvents = {
 	end,
 }
 
--- Test Marks gives every item with no action a stand-in from its item class, in the real action's color, so the marks,
--- the takeover and where a click lands can be checked on any character. A stand-in casts nothing. Its press is logged.
+-- Test Marks gives every item with no action a stand-in from its item class, with the real action's color, icon and
+-- tooltip line, so the marks, the takeover and where a click lands can be checked on any character. A stand-in casts
+-- nothing. Its press is logged.
 local STAND_INS = {
 	[Enum.ItemClass.Weapon] = "disenchant",
 	[Enum.ItemClass.Armor] = "disenchant",
@@ -73,7 +74,7 @@ local STAND_INS = {
 }
 local standIns = {}
 for class, key in pairs(STAND_INS) do
-	standIns[class] = { key = "test_" .. key, test = true, color = ns.ACTIONS[key].color }
+	standIns[class] = { key = "test_" .. key, test = true, value = ns.ACTIONS[key].value, color = ns.ACTIONS[key].color }
 end
 
 local function TestAction(bag, slot, reason)

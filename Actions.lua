@@ -224,9 +224,9 @@ function ns.ActionFor(bag, slot)
 end
 
 -- What the use key does on an item, by the game's own name and icon: the spell, or the key used on the box. Nothing for
--- a grey mark, which names no action, or a Test Marks stand-in, which has no spell.
+-- a grey mark, which names no action. A Test Marks stand-in shows the action it stands in for.
 function ns.ActionLabel(action)
-	if not action or action.greyed or action.test then
+	if not action or action.greyed then
 		return
 	end
 	if action.itemID then
