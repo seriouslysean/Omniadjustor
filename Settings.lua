@@ -2,7 +2,7 @@ local addonName, ns = ...
 local L = ns.L
 
 -- Player commands. Troubleshooting.lua adds its own. One table drives the chat help and the
--- Commands rows. The kit adds the options entry.
+-- Commands rows. The toolkit adds the options entry.
 ns.commands = ns.commands or {}
 
 -- Saved data upgrades, one function per step, in order (toolkit docs/rules.md, "Saved data").

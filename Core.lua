@@ -434,7 +434,7 @@ events = toolkit:EventFrame(ns.module, {
 		vendorOpen = false
 		ApplyBindings()
 	end,
-	-- The kit passes the event's own arguments: key, then down.
+	-- The toolkit passes the event's own arguments: key, then down.
 	MODIFIER_STATE_CHANGED = function(key)
 		if key == "LALT" or key == "RALT" or key == "LCTRL" or key == "RCTRL" then
 			ModifiersChanged()

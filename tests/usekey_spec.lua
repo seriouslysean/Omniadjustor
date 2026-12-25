@@ -1,4 +1,4 @@
--- Offline specs: the addon's real files on the kit's stand-in client. Each case names the bug it guards.
+-- Offline specs: the addon's real files on the toolkit's stand-in client. Each case names the bug it guards.
 -- busted's own names are kept before this file switches to the client's real globals, which the addon
 -- files read and busted's private spec environment would hide.
 local insulate, it, assert = insulate, it, assert
@@ -34,7 +34,7 @@ local function load()
 	return ns
 end
 
--- Runs what the kit left for the next frame (Work.lua, Coalesce), with timers that end at once.
+-- Runs what the toolkit left for the next frame (Work.lua, Coalesce), with timers that end at once.
 rawset(_G, "C_Timer", { After = function(_, fn) fn() end, NewTicker = function() return {} end })
 local function nextFrame()
 	for _, frame in ipairs(client.frames) do

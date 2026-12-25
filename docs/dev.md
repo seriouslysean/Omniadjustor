@@ -20,7 +20,7 @@
 ## Embedded libraries
 
 - LibStub, AceLocale-3.0 and the toolkit under `Libs/`, loaded in TOC order.
-- `Libs/JigBoltgripToolkit`: change it in the toolkit, raise `MINOR`, then bring it in with the toolkit's `tools/sync-modules.sh`.
+- `Libs/JigBoltgripToolkit`: change it in the toolkit, raise its version (`MINOR`), then bring it in with the toolkit's `tools/sync-modules.sh`.
 
 ## Development commands
 
