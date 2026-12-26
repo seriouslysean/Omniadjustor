@@ -674,7 +674,9 @@ insulate("next item", function()
 		ns.MarkTakeover(true)
 		ns.button:GetScript("PreClick")(ns.button, "LeftButton", false)
 		if case.moved then current = buttons[case.moved] end
-		if case.held then bag[2].isLocked = true elseif not case.failed then bag[2] = nil end
+		if case.fails then client.Fire(case.fails, "player", "guid", 13262) end
+		if case.refused then ns.db.refused = { [2] = select(2, GetBuildInfo()) } end
+		if case.held then bag[2].isLocked = true elseif not case.stays then bag[2] = nil end
 		ns.MoveOn()
 		assert.same({}, client.errors)
 		return current:GetID()
@@ -685,7 +687,12 @@ insulate("next item", function()
 		-- Pressing one button over and over would have destroyed an epic the options keep.
 		{ "is never one the options leave out", empty = { 1, 3 }, slot = 2 },
 		{ "waits while the game holds the item", held = true, slot = 2 },
-		{ "waits after a cast that failed", failed = true, slot = 2 },
+		{ "waits while its item is still there", stays = true, slot = 2 },
+		-- The item sold or moved long after a failed cast took the cursor along.
+		{ "never comes after a cast that failed", fails = "UNIT_SPELLCAST_FAILED", slot = 2 },
+		{ "never comes after a cast that failed quietly", fails = "UNIT_SPELLCAST_FAILED_QUIET", slot = 2 },
+		{ "never comes after a cast cut short", fails = "UNIT_SPELLCAST_INTERRUPTED", slot = 2 },
+		{ "comes once the game refuses the item for good", fails = "UNIT_SPELLCAST_FAILED", stays = true, refused = true, slot = 3 },
 		{ "leaves a cursor the player moved", moved = 1, slot = 1 },
 	}) do
 		it(case[1], function() assert.equals(case.slot, cursorAfter(case)) end)
@@ -711,10 +718,13 @@ insulate("next item", function()
 	end
 	-- Deck, 2026-12-25: a Disenchant's loot window closed, the character had the controller, and B did nothing in the bags.
 	-- Loot the takeover did not cause leaves the controller where the game puts it.
-	for _, case in ipairs({ { "gives the bags the controller back after a Disenchant's loot", press = true, focused = true },
-		{ "leaves the controller alone after other loot", focused = false } }) do
+	for _, case in ipairs({ { "gives the bags the controller back after a Disenchant's loot", cast = "SUCCEEDED", focused = true },
+		{ "leaves the controller alone after other loot", focused = false },
+		{ "leaves the controller alone after a Disenchant that failed", cast = "FAILED", focused = false },
+		-- The player walks off with the loot window still open.
+		{ "leaves the controller alone once the player let go", cast = "SUCCEEDED", letGo = true, focused = false } }) do
 		it(case[1], function()
-			local callbacks, kept = {}, {}
+			local callbacks, hooks, kept, lootShown, gone, reread = {}, {}, {}, true, false, false
 			-- Blizzard's manager as far as this needs it (FrameControlsManager.lua, FrameShown and FrameHidden).
 			local manager = { isUIFocused = true, shown = true }
 			function manager:FrameHidden(frame)
@@ -726,14 +736,16 @@ insulate("next item", function()
 			local ns = load()
 			ns.db, ns.options = {}, {}
 			for name, value in pairs({
-				GamepadMode = { FrameControlsManager = manager }, LootFrame = {},
+				GamepadMode = { FrameControlsManager = manager }, LootFrame = { IsShown = function() return lootShown end },
 				EventRegistry = { RegisterCallback = function(_, event, fn) callbacks[event] = fn end },
 				SmartNavigation = { SelectButton = function() end, RegisterCallback = function() end, GetCurrentButton = function() end,
 					GetCurrentButtonContext = function() end },
 				ContainerFrameCombinedBags = { IsShown = function() return true end, EnumerateValidItems = function() return ipairs({}) end },
 				ContainerFrameContainer = { ContainerFrames = {} },
 				InCombatLockdown = function() return false end,
-				C_Container = { GetContainerItemID = function() return 1 end, GetContainerItemInfo = function() return { itemID = 1, quality = 2 } end },
+				C_Container = { GetContainerItemID = function() return 1 end,
+					GetContainerItemInfo = function() return not gone and { itemID = 1, quality = 2 } or nil end },
+				hooksecurefunc = function(_, name, fn) hooks[name] = fn end,
 			}) do
 				kept[name] = rawget(_G, name) or false
 				rawset(_G, name, value)
@@ -742,17 +754,49 @@ insulate("next item", function()
 			assert.same({}, client.errors)
 			ns.toolkit.IsGamepadUI = function() return true end
 			ns.MarkTakeover(true)
-			if case.press then
+			if case.cast then
 				ns.TargetSlot = function() return 0, 1 end
 				ns.ActionFor = function() return ns.ACTIONS.disenchant end
 				ns.button:GetScript("PreClick")(ns.button, "LeftButton", false)
+				client.Fire("UNIT_SPELLCAST_" .. case.cast, "player", "guid", 13262)
+			end
+			if case.letGo then
+				manager.isUIFocused = false
+				callbacks["Gamepad.RefreshFrameFocus"]()
 			end
 			-- The loot window closes, and the game gives the controller to the character.
-			manager.isUIFocused = false
+			manager.isUIFocused, lootShown = false, false
+			callbacks["Gamepad.RefreshFrameFocus"]()
 			callbacks["LootFrame.Hide"]()
+			-- The cursor is on a slot again. The marks are read again before it goes on, or it went to a slot just emptied.
+			ns.RefreshItems, gone = function() reread = true end, true
+			hooks.SelectButton()
 			for name, value in pairs(kept) do rawset(_G, name, value or nil) end
 			assert.same({}, client.errors)
 			assert.equals(case.focused, manager.isUIFocused)
+			assert.equals(case.cast == "SUCCEEDED", reread)
+		end)
+	end
+	-- With Cast on Key Down off, a press begun in a cast and let go after the jump cast on the next item.
+	for _, case in ipairs({ { "acts on release on the item the press began on", from = 1, to = 1, acts = true },
+		{ "does nothing on release on another item", from = 1, to = 2 },
+		{ "does nothing on release when the press began in a cast", from = 2, to = 2, casting = true } }) do
+		it(case[1], function()
+			local ns, attributes, at = load(), {}, case.from
+			ns.button.SetAttribute = function(_, key, value) attributes[key] = value end
+			ns.MarksOn = function() return true end
+			ns.TargetSlot = function() return 0, at end
+			ns.ActionFor = function() return ns.ACTIONS.disenchant end
+			rawset(_G, "C_Container", { GetContainerItemID = function() return 1 end,
+				GetContainerItemInfo = function() return { itemID = 1, quality = 2 } end })
+			rawset(_G, "UnitCastingInfo", function() return case.casting and "Disenchant" or nil end)
+			ns.button:GetScript("PreClick")(ns.button, "LeftButton", true)
+			ns.button:GetScript("PostClick")(ns.button, "LeftButton", true)
+			rawset(_G, "UnitCastingInfo", function() end)
+			at = case.to
+			ns.button:GetScript("PreClick")(ns.button, "LeftButton", false)
+			assert.same({}, client.errors)
+			assert.equals(case.acts and 13262 or nil, attributes.spell)
 		end)
 	end
 	-- A second press in the cast of the first went to the same item again.
@@ -1109,6 +1153,28 @@ insulate("clicker", function()
 			assert.equals(case[3], shown)
 		end)
 	end
+	-- The item a cast holds keeps its glow and has no cover, so a second click reached Blizzard's button and picked it up.
+	it("stays over the item a cast holds", function()
+		local ns = load()
+		local held, shown = false, false
+		rawset(_G, "InCombatLockdown", function() return false end)
+		rawset(_G, "C_Container", { GetContainerItemID = function() return 1 end,
+			GetContainerItemInfo = function() return { itemID = 1, quality = 2, isLocked = held } end })
+		ns.MarksOn = function() return true end
+		ns.ActionFor = function() return ns.ACTIONS.disenchant end
+		local over = item(1)
+		ns.hovered = over
+		ns.toolkit.IsGamepadUI = function() return false end
+		ns.TargetSlot = function() return over:GetBagID(), over:GetID(), over end
+		ns.button:GetScript("PreClick")(ns.button, "LeftButton", false)
+		held = true
+		ns.clicker.Show = function() shown = true end
+		ns.clicker.Hide = function() shown = false end
+		ns.TakeoverOn = function() return true end
+		ns.MarkedAction = function() end
+		ns.PlaceClicker(over)
+		assert.is_true(shown)
+	end)
 end)
 
 -- Color was the only sign of what the use key would do on a glowing item.

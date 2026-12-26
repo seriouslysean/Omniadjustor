@@ -56,8 +56,10 @@ end
 local acted
 -- The spell that press casts, until its cast ends. Any other cast is not ours to light up.
 local castSpell
--- That press was a Disenchant, so a loot window comes and takes the cursor from the bags.
+-- That press's Disenchant landed, so a loot window comes and takes the cursor from the bags.
 local lootDue = false
+-- Per button, the item a press that acts on release began on, or false for none.
+local began = {}
 
 -- Insecure code may set a secure button's attributes out of combat, so PreClick picks the action and
 -- PostClick clears it. A later press never reuses an old target. In combat nothing is set.
@@ -88,6 +90,16 @@ local function Prepare(self, bag, slot, down, via)
 	end
 	-- One press runs this twice, down and up, and only one of them acts (SecureActionButton_OnClick). That one is logged.
 	local acts = down == SecureActionButton_ShouldUseOnKeyDown(self)
+	-- A press that acts on release acts only on the item it began on. The cursor can go on to the next item in between.
+	local item = action and bag .. ":" .. slot or false
+	if down and not acts then
+		began[self] = item
+	elseif acts and not down then
+		if item and began[self] ~= nil and began[self] ~= item then
+			action, reason = nil, "the press began on another item"
+		end
+		began[self] = nil
+	end
 	if acts then
 		ns.module.log.beta("press", "via", via, "bag", bag, "slot", slot, "action", action and action.key,
 			"value", action and action.value, "reason", reason)
@@ -103,7 +115,7 @@ local function Prepare(self, bag, slot, down, via)
 		acted = { bag = bag, slot = slot, itemID = info.itemID, key = action.key, action = action,
 			itemButton = self.itemButton or select(3, ns.TargetSlot()) }
 		castSpell = action.type == "spell" and action.value or select(2, C_Item.GetItemSpell(action.value))
-		lootDue = action == ns.ACTIONS.disenchant
+		lootDue = false
 	end
 	-- Troubleshooting.lua, which no player's build loads.
 	if acts and ns.WatchPress then
@@ -246,7 +258,7 @@ function ns.PlaceClicker(itemButton)
 		return
 	end
 	local action = ns.TakeoverOn() and not toolkit.IsGamepadUI() and itemButton and itemButton:IsVisible()
-		and ns.MarkedAction(itemButton)
+		and (ns.MarkedAction(itemButton) or ns.HeldFor(itemButton:GetBagID(), itemButton:GetID()))
 	if not action or action.greyed then
 		ns.HideClicker()
 		return
@@ -389,7 +401,11 @@ function ApplyBindings(retake)
 end
 
 -- The item is gone, opened, learned or refused for good. One the game holds for a cast or a loot window is not done yet.
+-- After a failed cast only a refusal counts, so nothing that happens to the item later moves the cursor.
 local function Done(item)
+	if item.failed then
+		return ns.Refused(item.itemID)
+	end
 	local info = C_Container.GetContainerItemInfo(item.bag, item.slot)
 	if not info or info.itemID ~= item.itemID then
 		return true
@@ -403,7 +419,11 @@ end
 
 -- The action the slot's item is held for. The game holds an item while a cast works on it, and its mark stays.
 function ns.HeldFor(bag, slot)
-	return acted and acted.bag == bag and acted.slot == slot and not Done(acted) and acted.action
+	if not acted or acted.failed or acted.bag ~= bag or acted.slot ~= slot then
+		return
+	end
+	local info = C_Container.GetContainerItemInfo(bag, slot)
+	return info and info.isLocked and info.itemID == acted.itemID and acted.action or nil
 end
 
 -- On a controller, in the takeover, once the item is done the cursor goes to the next one the same action works on, so one
@@ -433,7 +453,6 @@ function ns.MoveOn()
 		SmartNavigation:SetTargetButtonForFrame(frame, nil)
 	end
 end
-local MoveOnLater = toolkit:Coalesce(ns.module, ns.MoveOn, nil, "next item")
 
 -- The loot window gives the controller to the character as it closes, unless the loot came out of an item
 -- (LootFrame.lua, OnShow; FrameControlsManager.lua, returnToPlayerControl). The bags stay open with no cursor, and no
@@ -454,11 +473,26 @@ local function BackToBags()
 		"focus_kept", kept, "focus_now", manager.isUIFocused)
 end
 
-local function CastEnded(spellID, landed)
-	if castSpell and spellID == castSpell then
-		castSpell = nil
-		ns.EndCast(landed)
+-- The player let go of the windows while the loot window was open, as to walk off. The bags stay let go.
+local function FocusChanged()
+	if lootDue and LootFrame:IsShown() and not GamepadMode.FrameControlsManager.isUIFocused then
+		lootDue = false
 	end
+end
+
+local function CastEnded(spellID, landed)
+	if not castSpell or spellID ~= castSpell then
+		return
+	end
+	castSpell = nil
+	lootDue = landed and spellID == ns.ACTIONS.disenchant.value
+	if acted then
+		acted.failed = not landed
+	end
+	ns.EndCast(landed)
+end
+local function CastFailed(_, _, spellID)
+	CastEnded(spellID, false)
 end
 
 -- The footer exists once the gamepad bags are set up (ContainerFrameCombinedBagsMixin:SetupGamepad), so it is hooked on
@@ -502,11 +536,13 @@ events = toolkit:EventFrame(ns.module, {
 		hooksecurefunc(SmartNavigation, "SelectButton", function()
 			HookFooter()
 			ApplyBindings()
-			if acted then
-				MoveOnLater()
+			-- The marks may be older than the change that made the item done, so they are read again first.
+			if acted and Done(acted) then
+				ns.RefreshItems()
 			end
 		end)
 		EventRegistry:RegisterCallback("LootFrame.Hide", BackToBags, events)
+		EventRegistry:RegisterCallback("Gamepad.RefreshFrameFocus", FocusChanged, events)
 	end,
 	-- Leaving combat. Clear and the bindings may have been skipped, and the bags may have changed.
 	PLAYER_REGEN_ENABLED = function()
@@ -530,8 +566,14 @@ events = toolkit:EventFrame(ns.module, {
 	end,
 	-- Blizzard's action buttons read a cast that lands as this one, then a stop (ActionButton.lua, StopSpellCastAnim).
 	UNIT_SPELLCAST_SUCCEEDED = function(_, _, spellID) CastEnded(spellID, true) end,
-	UNIT_SPELLCAST_STOP = function(_, _, spellID) CastEnded(spellID, false) end,
-	UNIT_SPELLCAST_FAILED = function(_, _, spellID) CastEnded(spellID, false) end,
+	UNIT_SPELLCAST_STOP = function(_, _, spellID)
+		if castSpell and spellID == castSpell then
+			ns.EndCast(false)
+		end
+	end,
+	UNIT_SPELLCAST_FAILED = CastFailed,
+	UNIT_SPELLCAST_FAILED_QUIET = CastFailed,
+	UNIT_SPELLCAST_INTERRUPTED = CastFailed,
 	MERCHANT_SHOW = function()
 		vendorOpen = true
 		SetTakeover(false, "vendor")
@@ -556,4 +598,4 @@ events = toolkit:EventFrame(ns.module, {
 		ns.RefreshItems()
 	end,
 }, { unit = { UNIT_SPELLCAST_START = "player", UNIT_SPELLCAST_SUCCEEDED = "player", UNIT_SPELLCAST_STOP = "player",
-	UNIT_SPELLCAST_FAILED = "player" } })
+	UNIT_SPELLCAST_FAILED = "player", UNIT_SPELLCAST_FAILED_QUIET = "player", UNIT_SPELLCAST_INTERRUPTED = "player" } })

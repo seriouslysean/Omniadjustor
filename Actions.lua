@@ -69,6 +69,7 @@ local function Refused(itemID)
 	local refused = ns.db and ns.db.refused
 	return refused ~= nil and refused[itemID] ~= nil and refused[itemID] == select(2, GetBuildInfo())
 end
+ns.Refused = Refused
 
 -- The game sends its own text with no item, so the item is the last one pressed.
 function ns.GameError(_, message)
