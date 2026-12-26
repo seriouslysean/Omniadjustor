@@ -235,6 +235,38 @@ local function Paint(itemButton, want)
 	end
 end
 
+-- The item a cast of ours works on fills with light, as Blizzard's action buttons do while their spell casts
+-- (ActionButtonCastingAnimFrameTemplate). Two of the template's scripts talk to an action button. They are replaced.
+-- The art is drawn for a 45 pixel button.
+local CAST_ART = 45
+local cast
+function ns.ShowCast(itemButton)
+	if not cast then
+		cast = CreateFrame("Frame", nil, holder, "ActionButtonCastingAnimFrameTemplate")
+		cast:SetFrameStrata(ns.ABOVE_BAGS)
+		cast:SetScript("OnHide", nil)
+		cast.EndBurst.FinishCastAnim:SetScript("OnFinished", function() cast:Hide() end)
+	end
+	cast.itemButton, cast.running = itemButton, true
+	cast:SetFrameLevel(itemButton:GetFrameLevel() + OVERLAY_LEVELS + 1)
+	cast:SetScale(itemButton:GetSize() / CAST_ART * itemButton:GetEffectiveScale() / holder:GetEffectiveScale())
+	cast:ClearAllPoints()
+	cast:SetPoint("CENTER", itemButton)
+	cast:Setup()
+end
+
+function ns.EndCast(landed)
+	if not (cast and cast.running) then
+		return
+	end
+	cast.running = false
+	if landed then
+		cast:FinishAnimAndPlayBurst()
+	else
+		cast:Hide()
+	end
+end
+
 local function HideHighlight(itemButton)
 	if takeover and itemButton.BagIndicator and not hiddenHighlights[itemButton] then
 		itemButton.BagIndicator:SetAlpha(0)
@@ -244,7 +276,8 @@ end
 
 local function MarkButton(itemButton)
 	HideHighlight(itemButton)
-	local want = ItemShown(itemButton) and (ns.MarkedAction(itemButton) or takeover and DIM) or nil
+	local want = ItemShown(itemButton) and (ns.MarkedAction(itemButton) or ns.HeldFor(itemButton:GetBagID(), itemButton:GetID())
+		or takeover and DIM) or nil
 	-- A grey item is dimmed, not marked, while the takeover is on.
 	if takeover and want and want ~= DIM and want.greyed then
 		want = DIM
@@ -326,6 +359,9 @@ function ns.RefreshMarks()
 	end
 	DimBagButtons()
 	Sweep()
+	if cast and (fighting or not cast.itemButton:IsVisible()) then
+		ns.EndCast(false)
+	end
 	ns.PlaceClicker(ns.hovered)
 end
 ns.RefreshMarks = ns.toolkit:Timed(ns.module, "marks", ns.RefreshMarks)

@@ -690,6 +690,25 @@ insulate("next item", function()
 	}) do
 		it(case[1], function() assert.equals(case.slot, cursorAfter(case)) end)
 	end
+	-- A press the game refused, then a Frostbolt with the bags still open, lit the item up.
+	for _, case in ipairs({ { "lights the item for its own cast", casts = { 13262 }, lit = 1 },
+		{ "lights nothing for another spell", casts = { 116 }, lit = 0 },
+		{ "lights nothing once its cast has failed", fails = true, casts = { 13262 }, lit = 0 } }) do
+		it(case[1], function()
+			local ns, lit = load(), 0
+			ns.ShowCast = function() lit = lit + 1 end
+			ns.MarksOn = function() return true end
+			ns.TargetSlot = function() return 0, 1, item(1) end
+			ns.ActionFor = function() return ns.ACTIONS.disenchant end
+			rawset(_G, "C_Container", { GetContainerItemID = function() return 1 end,
+				GetContainerItemInfo = function() return { itemID = 1, quality = 2 } end })
+			ns.button:GetScript("PreClick")(ns.button, "LeftButton", false)
+			if case.fails then client.Fire("UNIT_SPELLCAST_FAILED", "player", "guid", 13262) end
+			for _, spellID in ipairs(case.casts) do client.Fire("UNIT_SPELLCAST_START", "player", "guid", spellID) end
+			assert.same({}, client.errors)
+			assert.equals(case.lit, lit)
+		end)
+	end
 	-- Deck, 2026-12-25: a Disenchant's loot window closed, the character had the controller, and B did nothing in the bags.
 	-- Loot the takeover did not cause leaves the controller where the game puts it.
 	for _, case in ipairs({ { "gives the bags the controller back after a Disenchant's loot", press = true, focused = true },

@@ -52,8 +52,10 @@ local function Clear(self)
 	end
 end
 
--- The item the last controller press in the takeover acted on, until it is done and the cursor may move on.
+-- The item the last press acted on, until it is done.
 local acted
+-- The spell that press casts, until its cast ends. Any other cast is not ours to light up.
+local castSpell
 -- That press was a Disenchant, so a loot window comes and takes the cursor from the bags.
 local lootDue = false
 
@@ -96,9 +98,11 @@ local function Prepare(self, bag, slot, down, via)
 	if acts and action == ns.ACTIONS.disenchant then
 		ns.TriedDisenchant(C_Container.GetContainerItemID(bag, slot))
 	end
-	if acts and ns.TakeoverOn() and toolkit.IsGamepadUI() then
+	if acts then
 		local info = C_Container.GetContainerItemInfo(bag, slot)
-		acted = { bag = bag, slot = slot, itemID = info.itemID, quality = info.quality, key = action.key }
+		acted = { bag = bag, slot = slot, itemID = info.itemID, quality = info.quality, key = action.key, action = action,
+			itemButton = self.itemButton or select(3, ns.TargetSlot()) }
+		castSpell = action.type == "spell" and action.value or select(2, C_Item.GetItemSpell(action.value))
 		lootDue = action == ns.ACTIONS.disenchant
 	end
 	-- Troubleshooting.lua, which no player's build loads.
@@ -268,7 +272,8 @@ function SetTakeover(on, reason)
 		return
 	end
 	ns.MarkTakeover(on)
-	acted, lootDue = nil, false
+	acted, castSpell, lootDue = nil, nil, false
+	ns.EndCast(false)
 	if ns.TakeoverOn() then
 		toolkit:SayOnce(ns.module, ns.db, "takeoverTold", ns.voice.takeover)
 	end
@@ -396,18 +401,28 @@ local function Done(item)
 	return not action or action.key ~= item.key
 end
 
--- Once the item is done, the cursor goes to the next one the same action works on, so one button works through them all.
+-- The action the slot's item is held for. The game holds an item while a cast works on it, and its mark stays.
+function ns.HeldFor(bag, slot)
+	return acted and acted.bag == bag and acted.slot == slot and not Done(acted) and acted.action
+end
+
+-- On a controller, in the takeover, once the item is done the cursor goes to the next one the same action works on, so one
+-- button works through them all.
 -- It waits while another window has the cursor, and leaves a cursor the player has moved where it is.
 -- SetTargetButtonForFrame is Blizzard's door for addons (SecureHelper.lua, WrapFunction). The target is let go at once,
 -- or the bags would open on it the next time.
 function ns.MoveOn()
+	if not acted or InCombatLockdown() or not Done(acted) then
+		return
+	end
+	local moves = ns.TakeoverOn() and toolkit.IsGamepadUI()
 	local bag, slot, itemButton = ns.TargetSlot()
-	if not acted or not bag or InCombatLockdown() or not Done(acted) then
+	if moves and not bag then
 		return
 	end
 	local last = acted
 	acted = nil
-	if bag ~= last.bag or slot ~= last.slot then
+	if not moves or bag ~= last.bag or slot ~= last.slot then
 		return
 	end
 	local nextButton = ns.NextItem(itemButton, last)
@@ -425,7 +440,7 @@ local MoveOnLater = toolkit:Coalesce(ns.module, ns.MoveOn, nil, "next item")
 -- button works in them. Hidden and shown again to the manager alone, they take the cursor back, on the slot it was on.
 -- Both calls are Blizzard's doors for addons (SecureHelper.lua, WrapFunction). FocusFrame is not one.
 local function BackToBags()
-	if not lootDue then
+	if not lootDue or not ns.TakeoverOn() or not toolkit.IsGamepadUI() then
 		return
 	end
 	lootDue = false
@@ -437,6 +452,13 @@ local function BackToBags()
 	end
 	ns.module.log.working("loot closed", "from_item", LootFrame.acquiredFromItem, "auto", LootFrame.isAutoLoot,
 		"focus_kept", kept, "focus_now", manager.isUIFocused)
+end
+
+local function CastEnded(spellID, landed)
+	if castSpell and spellID == castSpell then
+		castSpell = nil
+		ns.EndCast(landed)
+	end
 end
 
 -- The footer exists once the gamepad bags are set up (ContainerFrameCombinedBagsMixin:SetupGamepad), so it is hooked on
@@ -496,9 +518,20 @@ events = toolkit:EventFrame(ns.module, {
 	-- A fight ends the takeover. The state driver has already hidden the clicker and dropped the keys.
 	PLAYER_REGEN_DISABLED = function()
 		SetTakeover(false, "combat")
+		-- The game may keep a cast's spell from addons in a fight (UnitDocumentation.lua, SecretWhenUnitSpellCastRestricted).
+		castSpell = nil
 		ns.MarksInFight(true)
 	end,
 	UI_ERROR_MESSAGE = function(...) ns.GameError(...) end,
+	UNIT_SPELLCAST_START = function(_, _, spellID)
+		if castSpell and spellID == castSpell and acted and acted.itemButton then
+			ns.ShowCast(acted.itemButton)
+		end
+	end,
+	-- Blizzard's action buttons read a cast that lands as this one, then a stop (ActionButton.lua, StopSpellCastAnim).
+	UNIT_SPELLCAST_SUCCEEDED = function(_, _, spellID) CastEnded(spellID, true) end,
+	UNIT_SPELLCAST_STOP = function(_, _, spellID) CastEnded(spellID, false) end,
+	UNIT_SPELLCAST_FAILED = function(_, _, spellID) CastEnded(spellID, false) end,
 	MERCHANT_SHOW = function()
 		vendorOpen = true
 		SetTakeover(false, "vendor")
@@ -522,4 +555,5 @@ events = toolkit:EventFrame(ns.module, {
 		-- A collapsed bag's items show again with the mouse.
 		ns.RefreshItems()
 	end,
-})
+}, { unit = { UNIT_SPELLCAST_START = "player", UNIT_SPELLCAST_SUCCEEDED = "player", UNIT_SPELLCAST_STOP = "player",
+	UNIT_SPELLCAST_FAILED = "player" } })
