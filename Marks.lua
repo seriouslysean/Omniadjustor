@@ -253,6 +253,7 @@ function ns.ShowCast(itemButton)
 	cast:ClearAllPoints()
 	cast:SetPoint("CENTER", itemButton)
 	cast:Setup()
+	return cast
 end
 
 function ns.EndCast(landed)
@@ -339,7 +340,8 @@ function ns.LogGlow()
 		if action ~= DIM then
 			local glow = overlays[itemButton].Glow
 			ns.module.log.working("glow", "visible", glow:IsVisible(), "width", glow:GetWidth(),
-				"playing", glow.ProcLoop:IsPlaying(), "loop_alpha", (glow.ProcLoopFlipbook:GetAlpha()))
+				"playing", glow.ProcLoop:IsPlaying(), "loop_alpha", (glow.ProcLoopFlipbook:GetAlpha()),
+				"icon", overlays[itemButton].Icon:IsShown(), "test", action.test or false)
 			return
 		end
 	end

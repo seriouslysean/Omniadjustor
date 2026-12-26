@@ -716,36 +716,43 @@ insulate("next item", function()
 			assert.equals(case.lit, lit)
 		end)
 	end
-	-- Deck, 2026-12-25: a Disenchant's loot window closed, the character had the controller, and B did nothing in the bags.
-	-- Loot the takeover did not cause leaves the controller where the game puts it.
-	for _, case in ipairs({ { "gives the bags the controller back after a Disenchant's loot", cast = "SUCCEEDED", focused = true },
-		{ "leaves the controller alone after other loot", focused = false },
-		{ "leaves the controller alone after a Disenchant that failed", cast = "FAILED", focused = false },
-		-- The player walks off with the loot window still open.
-		{ "leaves the controller alone once the player let go", cast = "SUCCEEDED", letGo = true, focused = false } }) do
+	-- Deck, 2026-12-25: a loot window closed, the character had the controller, and B did nothing in the bags.
+	-- before, during, after: who has the controller before the loot window opens, while it is open, and as it closes.
+	for _, case in ipairs({ { "gives the bags the controller back after loot", focused = true },
+		{ "leaves the controller with a character that had it before the loot", before = "character", focused = false },
+		{ "leaves the controller with a player who let go", during = "character", focused = false },
+		{ "leaves normal bags as the game has them", normal = true, focused = false },
+		-- A bind question over the bags lost its own cursor.
+		{ "leaves the controller with another window", after = "popup", focused = true, active = "popup" },
+		{ "stops once the game leaves the bags the controller", after = "bags", focused = true, stopped = true },
+		{ "goes on after a player who went back to the bags first", during = "bags", after = "bags", focused = true },
+		{ "goes on after loot out of an item", after = "bags", fromItem = true, focused = true } }) do
 		it(case[1], function()
-			local callbacks, hooks, kept, lootShown, gone, reread = {}, {}, {}, true, false, false
+			local callbacks, kept, lootShown = {}, {}, false
+			local bags = { IsShown = function() return true end, EnumerateValidItems = function() return ipairs({}) end }
 			-- Blizzard's manager as far as this needs it (FrameControlsManager.lua, FrameShown and FrameHidden).
-			local manager = { isUIFocused = true, shown = true }
-			function manager:FrameHidden(frame)
-				if frame == ContainerFrameCombinedBags then self.shown, self.isUIFocused = false, false end
+			local manager = { tracked = true }
+			function manager:GetActiveFrame() return self.active end
+			local function Focus(who)
+				manager.isUIFocused = who ~= "character"
+				manager.active = who == "bags" and bags or who
+				callbacks["Gamepad.RefreshFrameFocus"]()
 			end
+			function manager:FrameHidden(frame) if frame == bags then self.tracked = false end end
 			function manager:FrameShown(frame)
-				if frame == ContainerFrameCombinedBags and not self.shown then self.shown, self.isUIFocused = true, true end
+				if frame == bags and not self.tracked then self.tracked = true Focus("bags") end
 			end
 			local ns = load()
 			ns.db, ns.options = {}, {}
 			for name, value in pairs({
-				GamepadMode = { FrameControlsManager = manager }, LootFrame = { IsShown = function() return lootShown end },
-				EventRegistry = { RegisterCallback = function(_, event, fn) callbacks[event] = fn end },
+				GamepadMode = { FrameControlsManager = manager },
+				LootFrame = { IsShown = function() return lootShown end, acquiredFromItem = case.fromItem or false },
+				EventRegistry = { RegisterCallback = function(_, event, fn) callbacks[event] = fn end,
+					UnregisterCallback = function(_, event) callbacks[event] = nil end },
 				SmartNavigation = { SelectButton = function() end, RegisterCallback = function() end, GetCurrentButton = function() end,
 					GetCurrentButtonContext = function() end },
-				ContainerFrameCombinedBags = { IsShown = function() return true end, EnumerateValidItems = function() return ipairs({}) end },
-				ContainerFrameContainer = { ContainerFrames = {} },
+				ContainerFrameCombinedBags = bags, ContainerFrameContainer = { ContainerFrames = {} },
 				InCombatLockdown = function() return false end,
-				C_Container = { GetContainerItemID = function() return 1 end,
-					GetContainerItemInfo = function() return not gone and { itemID = 1, quality = 2 } or nil end },
-				hooksecurefunc = function(_, name, fn) hooks[name] = fn end,
 			}) do
 				kept[name] = rawget(_G, name) or false
 				rawset(_G, name, value)
@@ -753,30 +760,46 @@ insulate("next item", function()
 			client.Fire("PLAYER_LOGIN")
 			assert.same({}, client.errors)
 			ns.toolkit.IsGamepadUI = function() return true end
-			ns.MarkTakeover(true)
-			if case.cast then
-				ns.TargetSlot = function() return 0, 1 end
-				ns.ActionFor = function() return ns.ACTIONS.disenchant end
-				ns.button:GetScript("PreClick")(ns.button, "LeftButton", false)
-				client.Fire("UNIT_SPELLCAST_" .. case.cast, "player", "guid", 13262)
-			end
-			if case.letGo then
-				manager.isUIFocused = false
-				callbacks["Gamepad.RefreshFrameFocus"]()
-			end
-			-- The loot window closes, and the game gives the controller to the character.
-			manager.isUIFocused, lootShown = false, false
-			callbacks["Gamepad.RefreshFrameFocus"]()
+			if not case.normal then ns.MarkTakeover(true) end
+			Focus(case.before or "bags")
+			lootShown = true
+			Focus("loot")
+			if case.during then Focus(case.during) end
+			lootShown = false
+			Focus(case.after or "character")
 			callbacks["LootFrame.Hide"]()
-			-- The cursor is on a slot again. The marks are read again before it goes on, or it went to a slot just emptied.
-			ns.RefreshItems, gone = function() reread = true end, true
-			hooks.SelectButton()
 			for name, value in pairs(kept) do rawset(_G, name, value or nil) end
 			assert.same({}, client.errors)
 			assert.equals(case.focused, manager.isUIFocused)
-			assert.equals(case.cast == "SUCCEEDED", reread)
+			assert.equals(case.active or manager.active, manager.active)
+			assert.equals(case.stopped or false, callbacks["LootFrame.Hide"] == nil)
 		end)
 	end
+	-- The cursor went to a slot just emptied, from marks older than the change that made the item done.
+	it("reads the marks again before the cursor goes on", function()
+		local hooks, gone, reread = {}, false, false
+		local ns = load()
+		ns.db, ns.options = {}, {}
+		local hook = hooksecurefunc
+		rawset(_G, "hooksecurefunc", function(_, name, fn) hooks[name] = fn end)
+		rawset(_G, "SmartNavigation", { SelectButton = function() end, RegisterCallback = function() end,
+			GetCurrentButton = function() end, GetCurrentButtonContext = function() end })
+		rawset(_G, "C_Container", { GetContainerItemID = function() return 1 end,
+			GetContainerItemInfo = function() return not gone and { itemID = 1, quality = 2 } or nil end })
+		client.Fire("PLAYER_LOGIN")
+		rawset(_G, "hooksecurefunc", hook)
+		ns.MarksOn = function() return true end
+		ns.TargetSlot = function() return 0, 1 end
+		ns.ActionFor = function() return ns.ACTIONS.disenchant end
+		ns.button:GetScript("PreClick")(ns.button, "LeftButton", false)
+		ns.RefreshItems = function() reread = true end
+		hooks.SelectButton()
+		assert.is_false(reread)
+		gone = true
+		hooks.SelectButton()
+		assert.same({}, client.errors)
+		assert.is_true(reread)
+	end)
 	-- With Cast on Key Down off, a press begun in a cast and let go after the jump cast on the next item.
 	for _, case in ipairs({ { "acts on release on the item the press began on", from = 1, to = 1, acts = true },
 		{ "does nothing on release on another item", from = 1, to = 2 },

@@ -9,7 +9,7 @@ read_globals = {
 	"ALT_KEY_TEXT", "C_Spell", "CTRL_KEY_TEXT", "GameTooltip", "GAMEPAD_FACE_BOTTOM", "GAMEPAD_FACE_LEFT", "GAMEPAD_FACE_TOP",
 	"GAMEPAD_MODIFIER_TOGGLE", "GAMEPAD_STICK_RIGHT_PRESS", "GameTooltip_AddInstructionLine", "GameTooltip_AddLineWithInputIcon", "GREEN_FONT_COLOR",
 	"TooltipDataProcessor", "C_CVar", "hooksecurefunc", "IsAltKeyDown", "IsControlKeyDown",
-	"C_AddOns", "C_Container", "C_Item", "C_SkillInfo", "C_SpellBook", "bit", "ClearOverrideBindings",
+	"C_AddOns", "C_Container", "C_Item", "C_SkillInfo", "C_SpellBook", "C_Timer", "bit", "ClearOverrideBindings",
 	"GamepadBagBar", "GamepadMode", "LootFrame", "UnitCastingInfo", "KEYRING_CONTAINER", "NUM_TOTAL_BAG_FRAMES",
 	"CreateFrame", "Enum", "EventRegistry", "EventUtil", "GetBindingKey",
 	"GetBuildInfo", "GetTime", "InCombatLockdown", "ContainerFrameCombinedBags", "ContainerFrameContainer",

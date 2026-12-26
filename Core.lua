@@ -56,8 +56,6 @@ end
 local acted
 -- The spell that press casts, until its cast ends. Any other cast is not ours to light up.
 local castSpell
--- That press's Disenchant landed, so a loot window comes and takes the cursor from the bags.
-local lootDue = false
 -- Per button, the item a press that acts on release began on, or false for none.
 local began = {}
 
@@ -115,7 +113,6 @@ local function Prepare(self, bag, slot, down, via)
 		acted = { bag = bag, slot = slot, itemID = info.itemID, key = action.key, action = action,
 			itemButton = self.itemButton or select(3, ns.TargetSlot()) }
 		castSpell = action.type == "spell" and action.value or select(2, C_Item.GetItemSpell(action.value))
-		lootDue = false
 	end
 	-- Troubleshooting.lua, which no player's build loads.
 	if acts and ns.WatchPress then
@@ -284,9 +281,13 @@ function SetTakeover(on, reason)
 		return
 	end
 	ns.MarkTakeover(on)
-	acted, castSpell, lootDue = nil, nil, false
+	acted, castSpell = nil, nil
 	ns.EndCast(false)
 	if ns.TakeoverOn() then
+		-- On a controller ApplyBindings logs it, once the pad keys are set.
+		if ns.module.log.WORKING and not toolkit.IsGamepadUI() then
+			ns.LogGlow()
+		end
 		toolkit:SayOnce(ns.module, ns.db, "takeoverTold", ns.voice.takeover)
 	end
 	ns.module.log.beta("takeover", "on", ns.TakeoverOn(), "toggle", ns.options and ns.options.takeoverToggle or false,
@@ -454,30 +455,49 @@ function ns.MoveOn()
 	end
 end
 
--- The loot window gives the controller to the character as it closes, unless the loot came out of an item
--- (LootFrame.lua, OnShow; FrameControlsManager.lua, returnToPlayerControl). The bags stay open with no cursor, and no
--- button works in them. Hidden and shown again to the manager alone, they take the cursor back, on the slot it was on.
--- Both calls are Blizzard's doors for addons (SecureHelper.lua, WrapFunction). FocusFrame is not one.
+-- As a loot window closes the game gives the controller to the character, even out of open bags, unless the loot came out
+-- of an item (LootFrame.lua, OnShow; FrameControlsManager.lua, returnToPlayerControl). The bags stay open with no cursor,
+-- and no button works in them. In the takeover the bags take it back, if they had it as the loot window opened.
+local events
+local bagsHad, lootOpen, bagsDue = false, false, false
+local function BagsHaveController(manager)
+	return manager.isUIFocused and manager:GetActiveFrame() == ContainerFrameCombinedBags
+end
+
+-- Blizzard tells of each change of focus. One with the loot window still open is the player's own, as to walk off or to go
+-- back to the bags, and it stays.
+local function FocusChanged()
+	local manager = GamepadMode.FrameControlsManager
+	local has = BagsHaveController(manager)
+	if not LootFrame:IsShown() then
+		bagsHad, lootOpen = has, false
+	elseif not lootOpen then
+		lootOpen, bagsDue = true, bagsHad
+	elseif has or not manager.isUIFocused then
+		bagsDue = false
+	end
+end
+
+-- Hidden and shown again to the manager alone, the bags take the cursor back on the slot it was on. Both calls are
+-- Blizzard's doors for addons (SecureHelper.lua, WrapFunction). FocusFrame is not one.
+-- Once the game leaves the bags the controller by itself, this is not needed and stops listening until the next login.
 local function BackToBags()
-	if not lootDue or not ns.TakeoverOn() or not toolkit.IsGamepadUI() then
+	local due = bagsDue and ns.TakeoverOn() and toolkit.IsGamepadUI() and not InCombatLockdown()
+	bagsDue = false
+	if not due then
 		return
 	end
-	lootDue = false
 	local manager = GamepadMode.FrameControlsManager
-	local kept = manager.isUIFocused
-	if not kept and not InCombatLockdown() and ns.BagsOpen() then
+	local kept, fixed = manager.isUIFocused, BagsHaveController(manager) and not LootFrame.acquiredFromItem
+	if fixed then
+		EventRegistry:UnregisterCallback("LootFrame.Hide", events)
+		EventRegistry:UnregisterCallback("Gamepad.RefreshFrameFocus", events)
+	elseif not kept and ns.BagsOpen() then
 		manager:FrameHidden(ContainerFrameCombinedBags)
 		manager:FrameShown(ContainerFrameCombinedBags)
 	end
 	ns.module.log.working("loot closed", "from_item", LootFrame.acquiredFromItem, "auto", LootFrame.isAutoLoot,
-		"focus_kept", kept, "focus_now", manager.isUIFocused)
-end
-
--- The player let go of the windows while the loot window was open, as to walk off. The bags stay let go.
-local function FocusChanged()
-	if lootDue and LootFrame:IsShown() and not GamepadMode.FrameControlsManager.isUIFocused then
-		lootDue = false
-	end
+		"focus_kept", kept, "focus_now", manager.isUIFocused, "game_fixed", fixed)
 end
 
 local function CastEnded(spellID, landed)
@@ -485,7 +505,6 @@ local function CastEnded(spellID, landed)
 		return
 	end
 	castSpell = nil
-	lootDue = landed and spellID == ns.ACTIONS.disenchant.value
 	if acted then
 		acted.failed = not landed
 	end
@@ -520,7 +539,6 @@ local Later = toolkit:Coalesce(ns.module, function()
 	end
 end, nil, "bags opened or closed")
 
-local events
 events = toolkit:EventFrame(ns.module, {
 	PLAYER_LOGIN = function()
 		ns.InitSettings()

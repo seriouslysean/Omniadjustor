@@ -37,7 +37,8 @@ table.insert(ns.commands, { action = "status", description = "Show your keys and
 -- question game error: what the game answered to a press that cast nothing
 -- question glow: whether a glow the player can't see has no size, or a loop that stopped or shows nothing
 -- question spell cast: whether a press cast its spell
--- question loot closed: whether the bags kept the controller after a Disenchant's loot, and have it now
+-- question loot closed: whether the bags kept the controller after loot, have it now, and need our help for it
+-- question cast light: whether the item being worked on is lit halfway through its cast
 -- question next item: where the cursor went once an item was done
 -- Long enough for a press's cast to end, in seconds. The first cast after a press ends the wait.
 local PRESS_WAIT = 10
@@ -63,6 +64,32 @@ ns.workingEvents = {
 		end
 	end,
 }
+
+-- Halfway through a cast the light is easiest to see. From the second cast on, the marks left and the cursor's move to the
+-- next item show too.
+local ShowCast, lit = ns.ShowCast, false
+function ns.ShowCast(itemButton)
+	local cast, again = ShowCast(itemButton), lit
+	lit = true
+	local _, _, _, starts, ends = UnitCastingInfo("player")
+	if not ends then
+		return cast
+	end
+	C_Timer.After((ends - starts) / 2000, function()
+		if cast.running then
+			ns.module.log.working("cast light", "visible", cast:IsVisible(), "again", again)
+		end
+	end)
+	return cast
+end
+
+-- The moments the open test steps are about. The toolkit takes a screenshot of each, once a session.
+toolkit:PictureWhen(ns.module, {
+	{ "om-next", "cast light", again = true },
+	{ "om-next-lost", "loot closed", focus_now = false },
+	{ "om-rings", "glow", visible = true, test = true },
+	{ "om-icon", "glow", icon = true },
+})
 
 -- Test Marks gives every item with no action a stand-in from its item class, with the real action's color, icon and
 -- tooltip line, so the marks, the takeover and where a click lands can be checked on any character. A stand-in casts
