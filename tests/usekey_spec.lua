@@ -768,6 +768,9 @@ insulate("next item", function()
 			lootShown = false
 			Focus(case.after or "character")
 			callbacks["LootFrame.Hide"]()
+			-- Not inside the loot window's own closing: on the Deck the bags lost the controller again there.
+			if not case.after then assert.is_false(manager.isUIFocused) end
+			nextFrame()
 			for name, value in pairs(kept) do rawset(_G, name, value or nil) end
 			assert.same({}, client.errors)
 			assert.equals(case.focused, manager.isUIFocused)

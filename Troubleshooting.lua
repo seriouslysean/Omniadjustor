@@ -38,8 +38,10 @@ table.insert(ns.commands, { action = "status", description = "Show your keys and
 -- question glow: whether a glow the player can't see has no size, or a loop that stopped or shows nothing
 -- question spell cast: whether a press cast its spell
 -- question loot closed: whether the bags kept the controller after loot, have it now, and need our help for it
+-- question loot settled: whether the bags still have the controller a second after the loot window closed
 -- question cast light: whether the item being worked on is lit halfway through its cast
--- question next item: where the cursor went once an item was done
+-- question next item: where the cursor went once an item was done, or why it did not go on
+-- question focus trace: which code moved the controller's focus, and how long after a loot window closed
 -- Long enough for a press's cast to end, in seconds. The first cast after a press ends the wait.
 local PRESS_WAIT = 10
 local pressedAt
@@ -86,7 +88,7 @@ end
 -- The moments the open test steps are about. The toolkit takes a screenshot of each, once a session.
 toolkit:PictureWhen(ns.module, {
 	{ "om-next", "cast light", again = true },
-	{ "om-next-lost", "loot closed", focus_now = false },
+	{ "om-next-lost", "loot settled", in_bags = false },
 	{ "om-rings", "glow", visible = true, test = true },
 	{ "om-icon", "glow", icon = true },
 })
@@ -129,9 +131,47 @@ ns.testMarksSection = { heading = "Working Build", place = "working", rows = {
 		tooltip = "Mark every item with no action in a stand-in action's color. A click casts nothing." },
 } }
 
--- Test Marks left on keeps its marks through a reload.
-function ns.StartTestMarks()
+-- In the takeover, each call that moves the controller's focus, with the files that led to it, nearest first. The time is
+-- in milliseconds since the last loot window closed.
+local STACK_LINES = 16
+-- By then, in seconds, whatever takes the controller back from the bags has done so.
+local SETTLED = 1
+local lootClosedAt
+local function Trace(owner, name)
+	hooksecurefunc(owner, name, function(_, value)
+		if not ns.TakeoverOn() then
+			return
+		end
+		if type(value) == "table" then
+			value = value.frame and value.frame:GetDebugName()
+		end
+		local callers = {}
+		for file, line in debugstack(3, STACK_LINES, 0):gmatch("([%w_]+)%.lua[^:]*:(%d+)") do
+			callers[#callers + 1] = file .. ":" .. line
+		end
+		ns.module.log.working("focus trace", "call", name, "value", tostring(value),
+			"ms", lootClosedAt and ("%.1f"):format(debugprofilestop() - lootClosedAt), "from", (table.concat(callers, "<")))
+	end)
+end
+
+function ns.StartTroubleshooting()
+	-- Test Marks left on keeps its marks through a reload.
 	if ns.options.testMarks then
 		ns.TestAction = TestAction
 	end
+	Trace(GamepadMode.FrameControlsManager, "SetUIFocusState")
+	Trace(SmartNavigation, "SetActiveFrame")
+	Trace(SmartNavigation, "HideCursor")
+	Trace(SmartNavigation, "SuspendCursor")
+	EventRegistry:RegisterCallback("LootFrame.Hide", function()
+		lootClosedAt = debugprofilestop()
+		if not ns.TakeoverOn() or not toolkit.IsGamepadUI() then
+			return
+		end
+		C_Timer.After(SETTLED, function()
+			local manager = GamepadMode.FrameControlsManager
+			ns.module.log.working("loot settled", "in_bags", manager.isUIFocused and manager:GetActiveFrame() == ContainerFrameCombinedBags
+				or false, "cursor", (SmartNavigation:IsShown()))
+		end)
+	end, ns)
 end

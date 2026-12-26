@@ -439,15 +439,24 @@ function ns.MoveOn()
 	local moves = ns.TakeoverOn() and toolkit.IsGamepadUI()
 	local bag, slot, itemButton = ns.TargetSlot()
 	if moves and not bag then
+		if not acted.waits then
+			acted.waits = true
+			ns.module.log.working("next item", "why", "no_cursor_in_bags")
+		end
 		return
 	end
 	local last = acted
 	acted = nil
-	if not moves or bag ~= last.bag or slot ~= last.slot then
+	if not moves then
+		return
+	end
+	if bag ~= last.bag or slot ~= last.slot then
+		ns.module.log.working("next item", "why", "cursor_moved", "bag", bag, "slot", slot)
 		return
 	end
 	local nextButton = ns.NextItem(itemButton, last.key)
-	ns.module.log.working("next item", "bag", nextButton and nextButton:GetBagID(), "slot", nextButton and nextButton:GetID())
+	ns.module.log.working("next item", "why", nextButton and "went_on" or "none_left", "bag", nextButton and nextButton:GetBagID(),
+		"slot", nextButton and nextButton:GetID())
 	if nextButton then
 		local frame = SmartNavigation:GetActiveFrame()
 		SmartNavigation:SetTargetButtonForFrame(frame, nextButton)
@@ -480,24 +489,33 @@ end
 
 -- Hidden and shown again to the manager alone, the bags take the cursor back on the slot it was on. Both calls are
 -- Blizzard's doors for addons (SecureHelper.lua, WrapFunction). FocusFrame is not one.
+-- A frame later, since inside the loot window's own OnHide the bags do not keep it (docs/design.md, the takeover).
+local TakeBack = toolkit:Coalesce(ns.module, function()
+	local manager = GamepadMode.FrameControlsManager
+	local kept = manager.isUIFocused
+	if not kept and not LootFrame:IsShown() and ns.TakeoverOn() and ns.BagsOpen() and toolkit.IsGamepadUI()
+		and not InCombatLockdown() then
+		manager:FrameHidden(ContainerFrameCombinedBags)
+		manager:FrameShown(ContainerFrameCombinedBags)
+	end
+	ns.module.log.working("loot closed", "from_item", LootFrame.acquiredFromItem, "auto", LootFrame.isAutoLoot,
+		"focus_kept", kept, "focus_now", BagsHaveController(manager), "game_fixed", false)
+end, nil, "bags take the controller back")
+
 -- Once the game leaves the bags the controller by itself, this is not needed and stops listening until the next login.
-local function BackToBags()
+local function LootClosed()
 	local due = bagsDue and ns.TakeoverOn() and toolkit.IsGamepadUI() and not InCombatLockdown()
 	bagsDue = false
 	if not due then
 		return
 	end
-	local manager = GamepadMode.FrameControlsManager
-	local kept, fixed = manager.isUIFocused, BagsHaveController(manager) and not LootFrame.acquiredFromItem
-	if fixed then
+	if BagsHaveController(GamepadMode.FrameControlsManager) and not LootFrame.acquiredFromItem then
 		EventRegistry:UnregisterCallback("LootFrame.Hide", events)
 		EventRegistry:UnregisterCallback("Gamepad.RefreshFrameFocus", events)
-	elseif not kept and ns.BagsOpen() then
-		manager:FrameHidden(ContainerFrameCombinedBags)
-		manager:FrameShown(ContainerFrameCombinedBags)
+		ns.module.log.working("loot closed", "focus_kept", true, "focus_now", true, "game_fixed", true)
+		return
 	end
-	ns.module.log.working("loot closed", "from_item", LootFrame.acquiredFromItem, "auto", LootFrame.isAutoLoot,
-		"focus_kept", kept, "focus_now", manager.isUIFocused, "game_fixed", fixed)
+	TakeBack()
 end
 
 local function CastEnded(spellID, landed)
@@ -543,8 +561,8 @@ events = toolkit:EventFrame(ns.module, {
 	PLAYER_LOGIN = function()
 		ns.InitSettings()
 		-- Troubleshooting.lua, which no player's build loads.
-		if ns.StartTestMarks then
-			ns.StartTestMarks()
+		if ns.StartTroubleshooting then
+			ns.StartTroubleshooting()
 		end
 		toolkit:StartLog(ns.module, ns.db, { working = ns.workingEvents })
 		ns.InitMarks()
@@ -559,7 +577,7 @@ events = toolkit:EventFrame(ns.module, {
 				ns.RefreshItems()
 			end
 		end)
-		EventRegistry:RegisterCallback("LootFrame.Hide", BackToBags, events)
+		EventRegistry:RegisterCallback("LootFrame.Hide", LootClosed, events)
 		EventRegistry:RegisterCallback("Gamepad.RefreshFrameFocus", FocusChanged, events)
 	end,
 	-- Leaving combat. Clear and the bindings may have been skipped, and the bags may have changed.
