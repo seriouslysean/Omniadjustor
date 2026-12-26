@@ -37,6 +37,8 @@ table.insert(ns.commands, { action = "status", description = "Show your keys and
 -- question game error: what the game answered to a press that cast nothing
 -- question glow: whether a glow the player can't see has no size, or a loop that stopped or shows nothing
 -- question spell cast: whether a press cast its spell
+-- question loot closed: whether the bags kept the controller after a Disenchant's loot, and have it now
+-- question next item: where the cursor went once an item was done
 -- Long enough for a press's cast to end, in seconds. The first cast after a press ends the wait.
 local PRESS_WAIT = 10
 local pressedAt

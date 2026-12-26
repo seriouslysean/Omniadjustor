@@ -52,6 +52,11 @@ local function Clear(self)
 	end
 end
 
+-- The item the last controller press in the takeover acted on, until it is done and the cursor may move on.
+local acted
+-- That press was a Disenchant, so a loot window comes and takes the cursor from the bags.
+local lootDue = false
+
 -- Insecure code may set a secure button's attributes out of combat, so PreClick picks the action and
 -- PostClick clears it. A later press never reuses an old target. In combat nothing is set.
 local function Prepare(self, bag, slot, down, via)
@@ -69,6 +74,9 @@ local function Prepare(self, bag, slot, down, via)
 	elseif SpellIsTargeting() then
 		reason = "a spell waits for its target"
 		self:SetAttribute("type", "stop")
+	-- A button pressed over and over is pressed through the cast too. A second cast would go to the item the first one uses.
+	elseif UnitCastingInfo("player") then
+		reason = "a cast is running"
 	elseif bag then
 		-- Read live, never from the marks. The item may have changed since.
 		ns.ForgetPlayer()
@@ -87,6 +95,11 @@ local function Prepare(self, bag, slot, down, via)
 	end
 	if acts and action == ns.ACTIONS.disenchant then
 		ns.TriedDisenchant(C_Container.GetContainerItemID(bag, slot))
+	end
+	if acts and ns.TakeoverOn() and toolkit.IsGamepadUI() then
+		local info = C_Container.GetContainerItemInfo(bag, slot)
+		acted = { bag = bag, slot = slot, itemID = info.itemID, quality = info.quality, key = action.key }
+		lootDue = action == ns.ACTIONS.disenchant
 	end
 	-- Troubleshooting.lua, which no player's build loads.
 	if acts and ns.WatchPress then
@@ -255,6 +268,7 @@ function SetTakeover(on, reason)
 		return
 	end
 	ns.MarkTakeover(on)
+	acted, lootDue = nil, false
 	if ns.TakeoverOn() then
 		toolkit:SayOnce(ns.module, ns.db, "takeoverTold", ns.voice.takeover)
 	end
@@ -369,6 +383,62 @@ function ApplyBindings(retake)
 	end
 end
 
+-- The item is gone, opened, learned or refused for good. One the game holds for a cast or a loot window is not done yet.
+local function Done(item)
+	local info = C_Container.GetContainerItemInfo(item.bag, item.slot)
+	if not info or info.itemID ~= item.itemID then
+		return true
+	end
+	if info.isLocked then
+		return false
+	end
+	local action = ns.ActionFor(item.bag, item.slot)
+	return not action or action.key ~= item.key
+end
+
+-- Once the item is done, the cursor goes to the next one the same action works on, so one button works through them all.
+-- It waits while another window has the cursor, and leaves a cursor the player has moved where it is.
+-- SetTargetButtonForFrame is Blizzard's door for addons (SecureHelper.lua, WrapFunction). The target is let go at once,
+-- or the bags would open on it the next time.
+function ns.MoveOn()
+	local bag, slot, itemButton = ns.TargetSlot()
+	if not acted or not bag or InCombatLockdown() or not Done(acted) then
+		return
+	end
+	local last = acted
+	acted = nil
+	if bag ~= last.bag or slot ~= last.slot then
+		return
+	end
+	local nextButton = ns.NextItem(itemButton, last)
+	ns.module.log.working("next item", "bag", nextButton and nextButton:GetBagID(), "slot", nextButton and nextButton:GetID())
+	if nextButton then
+		local frame = SmartNavigation:GetActiveFrame()
+		SmartNavigation:SetTargetButtonForFrame(frame, nextButton)
+		SmartNavigation:SetTargetButtonForFrame(frame, nil)
+	end
+end
+local MoveOnLater = toolkit:Coalesce(ns.module, ns.MoveOn, nil, "next item")
+
+-- The loot window gives the controller to the character as it closes, unless the loot came out of an item
+-- (LootFrame.lua, OnShow; FrameControlsManager.lua, returnToPlayerControl). The bags stay open with no cursor, and no
+-- button works in them. Hidden and shown again to the manager alone, they take the cursor back, on the slot it was on.
+-- Both calls are Blizzard's doors for addons (SecureHelper.lua, WrapFunction). FocusFrame is not one.
+local function BackToBags()
+	if not lootDue then
+		return
+	end
+	lootDue = false
+	local manager = GamepadMode.FrameControlsManager
+	local kept = manager.isUIFocused
+	if not kept and not InCombatLockdown() and ns.BagsOpen() then
+		manager:FrameHidden(ContainerFrameCombinedBags)
+		manager:FrameShown(ContainerFrameCombinedBags)
+	end
+	ns.module.log.working("loot closed", "from_item", LootFrame.acquiredFromItem, "auto", LootFrame.isAutoLoot,
+		"focus_kept", kept, "focus_now", manager.isUIFocused)
+end
+
 -- The footer exists once the gamepad bags are set up (ContainerFrameCombinedBagsMixin:SetupGamepad), so it is hooked on
 -- first sight. A hook runs after Blizzard's Refresh and leaves its state untouched.
 local footerHooked = false
@@ -410,7 +480,11 @@ events = toolkit:EventFrame(ns.module, {
 		hooksecurefunc(SmartNavigation, "SelectButton", function()
 			HookFooter()
 			ApplyBindings()
+			if acted then
+				MoveOnLater()
+			end
 		end)
+		EventRegistry:RegisterCallback("LootFrame.Hide", BackToBags, events)
 	end,
 	-- Leaving combat. Clear and the bindings may have been skipped, and the bags may have changed.
 	PLAYER_REGEN_ENABLED = function()

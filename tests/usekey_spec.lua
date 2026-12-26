@@ -7,6 +7,7 @@ local client = dofile("Libs/JigBoltgripToolkit/tests/stubs.lua")
 
 local ADDON = "Omniadjustor"
 rawset(_G, "SpellIsTargeting", function() return false end)
+rawset(_G, "UnitCastingInfo", function() end)
 rawset(_G, "SecureActionButton_ShouldUseOnKeyDown", function() return false end)
 local makeFrame = CreateFrame
 rawset(_G, "CreateFrame", function(...)
@@ -637,6 +638,117 @@ insulate("takeover", function()
 			assert.equals(case[3], result.on)
 		end)
 	end
+end)
+
+-- A controller press on slot 2 of a bag of greens, one row of slots, and what became of it. Returns the slot the cursor
+-- is on, through the real action rules. Slot 4 is a blue.
+insulate("next item", function()
+	local function cursorAfter(case)
+		rawset(Enum, "ItemQuality", { Epic = 4 })
+		rawset(_G, "ITEM_QUALITY_COLORS", { [4] = { color = {} } })
+		local ns = load()
+		ns.options, ns.db, ns.RefreshMarks = {}, {}, function() end
+		local bag, buttons = {}, {}
+		for slot = 1, 4 do
+			bag[slot] = { itemID = slot, quality = slot == 4 and 3 or 2 }
+			buttons[slot] = item(slot)
+			buttons[slot].GetTop, buttons[slot].GetLeft = function() return 0 end, function() return slot end
+		end
+		for _, slot in ipairs(case.empty or {}) do bag[slot] = nil end
+		local current = buttons[2]
+		for name, value in pairs({
+			C_Container = { GetContainerItemID = function(_, slot) return bag[slot] and bag[slot].itemID end,
+				GetContainerItemInfo = function(_, slot) return bag[slot] end,
+				GetContainerItemEquipmentSetInfo = function() return false end,
+				GetContainerItemQuestInfo = function() return {} end },
+			C_Item = { GetItemInfoInstant = function() return 1, nil, nil, nil, nil, 2 end,
+				GetItemInfo = function() return "name", "link", 2, 20, 1, "", "", 1, "", 1, 1, 2, 7, 1, 0, nil, false, "" end },
+			C_SpellBook = { IsSpellKnown = function(id) return id == 13262 end },
+			InCombatLockdown = function() return false end,
+			ContainerFrameCombinedBags = { IsShown = function() return true end, EnumerateValidItems = function() return ipairs(buttons) end },
+			ContainerFrameContainer = { ContainerFrames = {} },
+			SmartNavigation = { GetCurrentButton = function() return current end, GetActiveFrame = function() return {} end,
+				SetTargetButtonForFrame = function(_, _, button) current = button or current end },
+		}) do rawset(_G, name, value) end
+		ns.toolkit.IsGamepadUI = function() return true end
+		ns.MarkTakeover(true)
+		ns.button:GetScript("PreClick")(ns.button, "LeftButton", false)
+		if case.moved then current = buttons[case.moved] end
+		if case.held then bag[2].isLocked = true elseif not case.failed then bag[2] = nil end
+		ns.MoveOn()
+		assert.same({}, client.errors)
+		return current:GetID()
+	end
+	for _, case in ipairs({
+		{ "is the one after the item that is done", slot = 3 },
+		{ "is the first again after the last", empty = { 3 }, slot = 1 },
+		-- Pressing one button over and over would have destroyed a blue the player never picked.
+		{ "is never of a better quality to disenchant", empty = { 1, 3 }, slot = 2 },
+		{ "waits while the game holds the item", held = true, slot = 2 },
+		{ "waits after a cast that failed", failed = true, slot = 2 },
+		{ "leaves a cursor the player moved", moved = 1, slot = 1 },
+	}) do
+		it(case[1], function() assert.equals(case.slot, cursorAfter(case)) end)
+	end
+	-- Deck, 2026-12-25: a Disenchant's loot window closed, the character had the controller, and B did nothing in the bags.
+	-- Loot the takeover did not cause leaves the controller where the game puts it.
+	for _, case in ipairs({ { "gives the bags the controller back after a Disenchant's loot", press = true, focused = true },
+		{ "leaves the controller alone after other loot", focused = false } }) do
+		it(case[1], function()
+			local callbacks, kept = {}, {}
+			-- Blizzard's manager as far as this needs it (FrameControlsManager.lua, FrameShown and FrameHidden).
+			local manager = { isUIFocused = true, shown = true }
+			function manager:FrameHidden(frame)
+				if frame == ContainerFrameCombinedBags then self.shown, self.isUIFocused = false, false end
+			end
+			function manager:FrameShown(frame)
+				if frame == ContainerFrameCombinedBags and not self.shown then self.shown, self.isUIFocused = true, true end
+			end
+			local ns = load()
+			ns.db, ns.options = {}, {}
+			for name, value in pairs({
+				GamepadMode = { FrameControlsManager = manager }, LootFrame = {},
+				EventRegistry = { RegisterCallback = function(_, event, fn) callbacks[event] = fn end },
+				SmartNavigation = { SelectButton = function() end, RegisterCallback = function() end, GetCurrentButton = function() end,
+					GetCurrentButtonContext = function() end },
+				ContainerFrameCombinedBags = { IsShown = function() return true end, EnumerateValidItems = function() return ipairs({}) end },
+				ContainerFrameContainer = { ContainerFrames = {} },
+				InCombatLockdown = function() return false end,
+				C_Container = { GetContainerItemID = function() return 1 end, GetContainerItemInfo = function() return { itemID = 1, quality = 2 } end },
+			}) do
+				kept[name] = rawget(_G, name) or false
+				rawset(_G, name, value)
+			end
+			client.Fire("PLAYER_LOGIN")
+			assert.same({}, client.errors)
+			ns.toolkit.IsGamepadUI = function() return true end
+			ns.MarkTakeover(true)
+			if case.press then
+				ns.TargetSlot = function() return 0, 1 end
+				ns.ActionFor = function() return ns.ACTIONS.disenchant end
+				ns.button:GetScript("PreClick")(ns.button, "LeftButton", false)
+			end
+			-- The loot window closes, and the game gives the controller to the character.
+			manager.isUIFocused = false
+			callbacks["LootFrame.Hide"]()
+			for name, value in pairs(kept) do rawset(_G, name, value or nil) end
+			assert.same({}, client.errors)
+			assert.equals(case.focused, manager.isUIFocused)
+		end)
+	end
+	-- A second press in the cast of the first went to the same item again.
+	it("casts nothing while a cast is running", function()
+		rawset(_G, "UnitCastingInfo", function() return "Disenchant" end)
+		local ns = load()
+		local attributes = {}
+		ns.button.SetAttribute = function(_, key, value) attributes[key] = value end
+		ns.MarksOn = function() return true end
+		ns.TargetSlot = function() return 0, 1 end
+		ns.ActionFor = function() return ns.ACTIONS.disenchant end
+		ns.button:GetScript("PreClick")(ns.button)
+		rawset(_G, "UnitCastingInfo", function() end)
+		assert.same({}, attributes)
+	end)
 end)
 
 -- The real marks on one valid and one invalid item. Only the invalid one is dimmed, and only during the takeover.

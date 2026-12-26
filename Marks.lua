@@ -367,6 +367,36 @@ function ns.AnyAction()
 	return false
 end
 
+-- Whether a comes before b as the bags show them: a higher row, or further left in the same one.
+local function Before(a, b)
+	local rows = a:GetTop() - b:GetTop()
+	if math.abs(rows) > 1 then
+		return rows > 0
+	end
+	return a:GetLeft() < b:GetLeft()
+end
+
+-- The next item the same action works on, past this one and then from the first. A mark means every rule allowed it.
+-- Disenchant never moves up in quality by itself, since it can't be undone. A better item is the player's to pick.
+function ns.NextItem(from, last)
+	local after, first
+	for _, frame in ipairs(ShownBagFrames()) do
+		for _, itemButton in frame:EnumerateValidItems() do
+			local action = itemButton ~= from and ItemShown(itemButton) and ns.MarkedAction(itemButton)
+			if action and action.key == last.key and (action ~= ns.ACTIONS.disenchant or
+				C_Container.GetContainerItemInfo(itemButton:GetBagID(), itemButton:GetID()).quality <= last.quality) then
+				if Before(from, itemButton) and (not after or Before(itemButton, after)) then
+					after = itemButton
+				end
+				if not first or Before(itemButton, first) then
+					first = itemButton
+				end
+			end
+		end
+	end
+	return after or first
+end
+
 function ns.MarksOn()
 	return marksOn
 end
@@ -408,6 +438,7 @@ local Refresh = ns.toolkit:Coalesce(ns.module, function()
 	if marksOn then
 		wipe(actions)
 		ns.RefreshMarks()
+		ns.MoveOn()
 	end
 end, nil, "marks events")
 ns.RefreshItems = Refresh
