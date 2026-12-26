@@ -785,7 +785,8 @@ insulate("next item", function()
 		it(case[1], function() assert.equals(case.slot, cursorAfter(case)) end)
 	end
 	-- Deck: the cursor went to the next item, off to the loot window, and back again. Each case is one press on slot 2, from
-	-- the cast to the bags having the controller back. The path is every button the cursor was put on, L the loot window's.
+	-- the cast to the bags having the controller back. The path is every button the cursor was put on, L the loot window's and
+	-- P the bags' portrait.
 	local function cursorPath(case)
 		local path, kept, callbacks, attributes = {}, {}, {}, {}
 		local nav, manager, lootShown, hides, reads = { infos = {} }, {}, false, 0, 0
@@ -796,11 +797,14 @@ insulate("next item", function()
 		function nav:SelectButton(button)
 			if not self.active or button == self.current then return end
 			self.current = button
-			if button then path[#path + 1] = button.GetID and button:GetID() or "L" end
+			if button then path[#path + 1] = button.name or button:GetID() end
 		end
 		function nav:HideCursor()
 			hides = hides + 1
 			self:SelectButton(nil)
+		end
+		function nav:SelectTopLeftButton()
+			if self.active then self:SelectButton(self.active.first) end
 		end
 		function nav:SetTargetButtonForFrame(frame, button)
 			self.infos[frame].target = button
@@ -836,8 +840,10 @@ insulate("next item", function()
 		local ns, bag, buttons = bagOfGreens(case, globals)
 		bags.EnumerateValidItems = function() return ipairs(buttons) end
 		rawset(_G, "ContainerFrameCombinedBags", bags)
-		nav.infos[bags], nav.infos[loot] = { last = buttons[2] },
-			{ target = { IsForbidden = function() return false end, GetParent = function() end } }
+		local lootButton = { name = "L", IsForbidden = function() return false end, GetParent = function() end }
+		local portrait = { name = "P", IsForbidden = lootButton.IsForbidden, GetParent = function() return bags end }
+		bags.PortraitButton = portrait
+		nav.infos[bags], nav.infos[loot] = { last = buttons[2], first = portrait }, { target = lootButton, first = lootButton }
 		for _, button in ipairs(buttons) do button.GetParent = function() return bags end end
 		client.Fire("PLAYER_LOGIN")
 		ns.options, ns.RefreshMarks = {}, function() end
@@ -851,12 +857,14 @@ insulate("next item", function()
 		local function Gone(when)
 			if case.gone == when then
 				bag[2] = nil
+				-- What a closed vendor window left on Buyback does with each bag change (MerchantFrame.lua, MerchantFrame_OnEvent).
+				if case.buyback then nav:SelectTopLeftButton() end
 				client.Fire("BAG_UPDATE_DELAYED")
 				nextFrame()
 			end
 		end
 		Press()
-		if case.moved then nav:SelectButton(buttons[case.moved]) end
+		if case.moved then nav:SelectButton(buttons[case.moved] or portrait) end
 		if not case.loots then client.Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "guid", 13262) end
 		if not case.other then client.Fire("LOOT_READY", true) end
 		nextFrame()
@@ -869,6 +877,7 @@ insulate("next item", function()
 			lootShown = not case.other
 			Focus(loot)
 			nextFrame()
+			if case.second then nav:SelectButton({ name = "L2", IsForbidden = lootButton.IsForbidden, GetParent = lootButton.GetParent }) end
 			Gone("in the window")
 		end
 		if case.other then Focus(bags) else client.Fire("LOOT_CLOSED") end
@@ -897,6 +906,19 @@ insulate("next item", function()
 		-- Blizzard's cursor is put away only for the loot window, and only in the takeover.
 		{ "leaves the cursor to another window", other = true, path = "2 L 2", hides = 0 },
 		{ "leaves the cursor alone outside the takeover", normal = true, path = "2 L", hides = 0 },
+		-- Deck: after each loot the cursor sat on the portrait, put there by a vendor window closed on its Buyback tab.
+		{ "stays under the cursor as a closed vendor window takes it away", buyback = true, gone = "after the window", path = "2 L 3 P 3" },
+		{ "comes after a closed vendor window took the cursor before the loot", buyback = true, gone = "before the window",
+			path = "2 P 2 L 3" },
+		{ "leaves the cursor where the player moved it, not where a closed vendor window did", buyback = true, moved = 1,
+			gone = "after the window", path = "2 1 L 1 P 1", hides = 0 },
+		{ "leaves the cursor on the portrait if the player put it there", buyback = true, moved = "P", gone = "before the window",
+			path = "2 P L P", hides = 0 },
+		-- With Auto Loot off and two things to loot, the bags came back on the loot window's button.
+		{ "never comes from the loot window a closed vendor window moved the cursor in", buyback = true, second = true, empty = { 1, 3 },
+			gone = "in the window", path = "2 L L2 L 2" },
+		{ "leaves a closed vendor window alone outside the takeover", buyback = true, normal = true, other = true,
+			gone = "after the window", path = "2 L 2 P", hides = 0 },
 	}) do
 		it(case[1], function()
 			local path, hides, reads = cursorPath(case)
