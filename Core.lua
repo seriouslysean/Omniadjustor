@@ -496,26 +496,18 @@ end
 -- A frame later, since inside the loot window's own OnHide the bags do not keep it (docs/design.md, the takeover).
 local TakeBack = toolkit:Coalesce(ns.module, function()
 	local manager = GamepadMode.FrameControlsManager
-	local kept, started, hidden, shown = manager.isUIFocused, debugprofilestop()
+	local kept = manager.isUIFocused
 	if not kept and not LootFrame:IsShown() and ns.TakeoverOn() and ns.BagsOpen() and toolkit.IsGamepadUI()
 		and not InCombatLockdown() then
 		manager:FrameHidden(ContainerFrameCombinedBags)
-		hidden = debugprofilestop()
 		manager:FrameShown(ContainerFrameCombinedBags)
-		shown = debugprofilestop()
 	end
 	ns.module.log.working("loot closed", "from_item", LootFrame.acquiredFromItem, "auto", LootFrame.isAutoLoot,
-		"focus_kept", kept, "focus_now", BagsHaveController(manager), "game_fixed", false,
-		"hide_ms", shown and ("%.1f"):format(hidden - started), "show_ms", shown and ("%.1f"):format(shown - hidden))
+		"focus_kept", kept, "focus_now", BagsHaveController(manager), "game_fixed", false)
 end, nil, "bags take the controller back")
 
 -- Once the game leaves the bags the controller by itself, this is not needed and stops listening until the next login.
 local function LootClosed()
-	-- The game takes a disenchanted item out of its slot up to a second after its loot. Waiting for that showed the cursor
-	-- on the old item first.
-	if acted and acted.landed and acted.action == ns.ACTIONS.disenchant then
-		acted.spent = true
-	end
 	local due = bagsDue and ns.TakeoverOn() and toolkit.IsGamepadUI() and not InCombatLockdown()
 	bagsDue = false
 	if not due then
@@ -614,6 +606,15 @@ events = toolkit:EventFrame(ns.module, {
 	end,
 	-- Blizzard's action buttons read a cast that lands as this one, then a stop (ActionButton.lua, StopSpellCastAnim).
 	UNIT_SPELLCAST_SUCCEEDED = function(_, _, spellID) CastEnded(spellID, true) end,
+	-- A disenchanted item is used up, though the game takes it out of its slot later. The cursor goes on before the loot
+	-- window opens (LOOT_OPENED), so the bags take the controller back on the next item. Any earlier, a press could start a
+	-- cast while this loot is still on its way.
+	LOOT_READY = function()
+		if acted and acted.landed and acted.action == ns.ACTIONS.disenchant then
+			acted.spent = true
+			ns.MoveOn()
+		end
+	end,
 	UNIT_SPELLCAST_STOP = function(_, _, spellID)
 		if castSpell and spellID == castSpell then
 			ns.EndCast(false)

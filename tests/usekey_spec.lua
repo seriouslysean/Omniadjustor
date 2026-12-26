@@ -674,10 +674,10 @@ insulate("next item", function()
 		ns.MarkTakeover(true)
 		ns.button:GetScript("PreClick")(ns.button, "LeftButton", false)
 		if case.moved then current = buttons[case.moved] end
-		if case.fails then client.Fire(case.fails, "player", "guid", 13262) end
+		if case.cast then client.Fire(case.cast, "player", "guid", 13262) end
 		if case.refused then ns.db.refused = { [2] = select(2, GetBuildInfo()) } end
 		if case.held then bag[2].isLocked = true elseif not case.stays then bag[2] = nil end
-		ns.MoveOn()
+		if case.loot then client.Fire("LOOT_READY", true) else ns.MoveOn() end
 		assert.same({}, client.errors)
 		return current:GetID()
 	end
@@ -689,10 +689,16 @@ insulate("next item", function()
 		{ "waits while the game holds the item", held = true, slot = 2 },
 		{ "waits while its item is still there", stays = true, slot = 2 },
 		-- The item sold or moved long after a failed cast took the cursor along.
-		{ "never comes after a cast that failed", fails = "UNIT_SPELLCAST_FAILED", slot = 2 },
-		{ "never comes after a cast that failed quietly", fails = "UNIT_SPELLCAST_FAILED_QUIET", slot = 2 },
-		{ "never comes after a cast cut short", fails = "UNIT_SPELLCAST_INTERRUPTED", slot = 2 },
-		{ "comes once the game refuses the item for good", fails = "UNIT_SPELLCAST_FAILED", stays = true, refused = true, slot = 3 },
+		{ "never comes after a cast that failed", cast = "UNIT_SPELLCAST_FAILED", slot = 2 },
+		{ "never comes after a cast that failed quietly", cast = "UNIT_SPELLCAST_FAILED_QUIET", slot = 2 },
+		{ "never comes after a cast cut short", cast = "UNIT_SPELLCAST_INTERRUPTED", slot = 2 },
+		{ "comes once the game refuses the item for good", cast = "UNIT_SPELLCAST_FAILED", stays = true, refused = true, slot = 3 },
+		-- Later, the bags took the controller back on the used item and the cursor was seen to move twice.
+		{ "comes as a Disenchant's loot is ready, with the item still held", cast = "UNIT_SPELLCAST_SUCCEEDED", held = true, loot = true,
+			slot = 3 },
+		-- Sooner, a press could start the next cast while this loot was still on its way.
+		{ "waits for the loot of a Disenchant that landed", cast = "UNIT_SPELLCAST_SUCCEEDED", held = true, slot = 2 },
+		{ "never comes with other loot before the cast lands", held = true, loot = true, slot = 2 },
 		{ "leaves a cursor the player moved", moved = 1, slot = 1 },
 	}) do
 		it(case[1], function() assert.equals(case.slot, cursorAfter(case)) end)
@@ -778,19 +784,17 @@ insulate("next item", function()
 			assert.equals(case.stopped or false, callbacks["LootFrame.Hide"] == nil)
 		end)
 	end
-	-- The marks are read again first, or the cursor went to a slot just emptied. A cursor that waited for the game to take a
-	-- disenchanted item was seen on the old item, then on the next.
+	-- The marks are read again first, or the cursor went to a slot just emptied.
 	for _, case in ipairs({ { "goes on once the item is gone", gone = true, goes = true },
-		{ "goes on as a Disenchant's loot closes, with the item still in its slot", cast = "SUCCEEDED", goes = true },
-		{ "stays as other loot closes after a Disenchant that failed", cast = "FAILED", goes = false } }) do
+		{ "goes on after the loot, when its window took the cursor first", loot = true, goes = true } }) do
 		it(case[1], function()
-			local callbacks, hooks, gone, reread = {}, {}, false, false
+			local hooks, gone, reread = {}, false, false
 			local ns = load()
 			ns.db, ns.options = {}, {}
 			local kept = {}
 			for name, value in pairs({
 				hooksecurefunc = function(_, name, fn) hooks[name] = fn end,
-				EventRegistry = { RegisterCallback = function(_, event, fn) callbacks[event] = fn end },
+				EventRegistry = { RegisterCallback = function() end },
 				SmartNavigation = { SelectButton = function() end, RegisterCallback = function() end, GetCurrentButton = function() end,
 					GetCurrentButtonContext = function() end },
 				C_Container = { GetContainerItemID = function() return 1 end,
@@ -807,11 +811,12 @@ insulate("next item", function()
 			ns.RefreshItems = function() reread = true end
 			hooks.SelectButton()
 			assert.is_false(reread)
-			if case.cast then
-				client.Fire("UNIT_SPELLCAST_" .. case.cast, "player", "guid", 13262)
-				hooks.SelectButton()
-				assert.is_false(reread)
-				callbacks["LootFrame.Hide"]()
+			if case.loot then
+				ns.TakeoverOn, ns.toolkit.IsGamepadUI = function() return true end, function() return true end
+				ns.TargetSlot = function() end
+				client.Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "guid", 13262)
+				client.Fire("LOOT_READY", true)
+				ns.TargetSlot = function() return 0, 1 end
 			end
 			gone = case.gone or false
 			hooks.SelectButton()

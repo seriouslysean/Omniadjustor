@@ -169,6 +169,10 @@ function ns.StartTroubleshooting()
 			return
 		end
 		C_Timer.After(SETTLED, function()
+			-- Closed bags and the next loot window take the controller by right.
+			if not ns.TakeoverOn() or LootFrame:IsShown() then
+				return
+			end
 			local manager = GamepadMode.FrameControlsManager
 			ns.module.log.working("loot settled", "in_bags", manager.isUIFocused and manager:GetActiveFrame() == ContainerFrameCombinedBags
 				or false, "cursor", (SmartNavigation:IsShown()))
