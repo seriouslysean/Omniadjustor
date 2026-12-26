@@ -21,6 +21,11 @@ rawset(_G, "C_CVar", cvars)
 rawset(_G, "NUM_TOTAL_BAG_FRAMES", 5)
 rawset(_G, "KEYRING_CONTAINER", -2)
 rawset(_G, "GamepadBagBar", { GetBagButton = function() end })
+-- The game's windows that take a used item, all closed but the one a case names.
+local openWindow
+for _, name in ipairs({ "MerchantFrame", "BankFrame", "GuildBankFrame", "MailFrame", "TradeFrame" }) do
+	rawset(_G, name, { IsShown = function() return name == openWindow end })
+end
 
 -- A lockbox as the client answers for it, seen on the Deck on build 71619: with loot while it is still locked, and told from
 -- an open one by its tooltip alone. The item functions a case needs beside these are its own.
@@ -280,6 +285,7 @@ end)
 local function skillAction(case)
 	local ns = load()
 	local info = boxAPI(case, { GetItemCount = function(itemID) return itemID == case.key and 1 or 0 end })
+	info.hasLoot = ns.LOCKBOXES[case.item] ~= nil
 	rawset(_G, "C_Container", {
 		GetContainerItemID = function() return case.item end,
 		GetContainerItemInfo = function() return info end,
@@ -302,7 +308,8 @@ insulate("skill too low", function()
 		{ "picks a lockbox at its skill", item = BOX, knows = PICK_LOCK, skill = 633, rank = 125, action = "pickLock" },
 		{ "uses a key before greying a lockbox", item = BOX, knows = PICK_LOCK, skill = 633, rank = 124, key = 15870, action = "key" },
 		{ "leaves a lockbox unmarked without Pick Lock", item = BOX },
-		{ "leaves a lockbox that is already open", item = BOX, knows = PICK_LOCK, skill = 633, rank = 300, key = 15870, opened = true },
+		{ "opens a lockbox that is already picked", item = BOX, knows = PICK_LOCK, skill = 633, rank = 300, key = 15870, opened = true,
+			action = "open" },
 		-- Read before the game has loaded the box, its tooltip has no line for the lock.
 		{ "waits for a lockbox the game has not loaded", item = BOX, knows = PICK_LOCK, skill = 633, rank = 300, unloaded = true, waits = true },
 		{ "greys a scroll", item = SCROLL, knows = COMPREHEND, skill = 3012, rank = 49, action = "greyed" },
@@ -313,6 +320,49 @@ insulate("skill too low", function()
 			local action, waits = skillAction(case)
 			assert.equals(case.action, action)
 			assert.equals(case.waits, waits)
+		end)
+	end
+end)
+
+-- The real press on an item with loot in it, in bag 0 slot 1. Returns the slot the secure button uses.
+insulate("Open", function()
+	local CLAM, BOX, PICK_LOCK = 5523, 4636, 1804
+	for _, case in ipairs({
+		{ "opens a clam with no spell known", item = CLAM, opened = true, uses = "0 1" },
+		{ "opens a lockbox once it is picked", item = BOX, opened = true, knows = PICK_LOCK, uses = "0 1" },
+		-- The game marks a locked box as one that opens too.
+		{ "picks a lockbox that is still locked", item = BOX, knows = PICK_LOCK },
+		{ "leaves a locked box with no way to unlock it", item = BOX },
+		{ "leaves a locked box the seed does not know", item = CLAM },
+		{ "leaves an item the game is busy with", item = CLAM, opened = true, busy = true },
+		-- The game sells, banks, mails or trades a used item while one of these is open.
+		{ "opens nothing at a vendor", item = CLAM, opened = true, window = "MerchantFrame" },
+		{ "opens nothing at a bank", item = CLAM, opened = true, window = "BankFrame" },
+		{ "opens nothing at a guild bank", item = CLAM, opened = true, window = "GuildBankFrame" },
+		{ "opens nothing at a mailbox", item = CLAM, opened = true, window = "MailFrame" },
+		{ "opens nothing in a trade", item = CLAM, opened = true, window = "TradeFrame" },
+	}) do
+		it(case[1], function()
+			local ns, attributes = load(), {}
+			local info = boxAPI(case, { GetItemCount = function() return 0 end })
+			info.isLocked = case.busy or false
+			for name, value in pairs({
+				C_Container = { GetContainerItemID = function() return case.item end,
+					GetContainerItemInfo = function() return info end,
+					GetContainerItemEquipmentSetInfo = function() return false end },
+				C_SpellBook = { IsSpellKnown = function(spellID) return spellID == case.knows end },
+				C_SkillInfo = { GetSkillLineInfoByID = function() return { rank = 300, modifier = 0 } end },
+				InCombatLockdown = function() return false end,
+			}) do rawset(_G, name, value) end
+			ns.button.SetAttribute = function(_, key, value) attributes[key] = value end
+			ns.MarksOn = function() return true end
+			ns.TargetSlot = function() return 0, 1 end
+			openWindow = case.window
+			ns.button:GetScript("PreClick")(ns.button, "LeftButton", false)
+			openWindow = nil
+			assert.same({}, client.errors)
+			assert.equals(case.uses, attributes.item)
+			assert.equals(case.uses and "item" or case.knows and "spell" or nil, attributes.type)
 		end)
 	end
 end)
@@ -673,13 +723,16 @@ insulate("next item", function()
 			buttons[slot].GetTop, buttons[slot].GetLeft = function() return 0 end, function() return slot end
 		end
 		for _, slot in ipairs(case.empty or {}) do bag[slot] = nil end
+		for _, slot in ipairs(case.loots or {}) do bag[slot].hasLoot = true end
 		local current = buttons[2]
 		for name, value in pairs({
 			C_Container = { GetContainerItemID = function(_, slot) return bag[slot] and bag[slot].itemID end,
 				GetContainerItemInfo = function(_, slot) return bag[slot] end,
 				GetContainerItemEquipmentSetInfo = function() return false end,
 				GetContainerItemQuestInfo = function() return {} end },
-			C_Item = { GetItemInfoInstant = function() return 1, nil, nil, nil, nil, 2 end,
+			C_TooltipInfo = { GetBagItem = function() return { lines = {} } end },
+			C_Item = { IsItemDataCachedByID = function() return true end,
+				GetItemInfoInstant = function() return 1, nil, nil, nil, nil, 2 end,
 				GetItemInfo = function() return "name", "link", 2, 20, 1, "", "", 1, "", 1, 1, 2, 7, 1, 0, nil, false, "" end },
 			C_SpellBook = { IsSpellKnown = function(id) return id == 13262 end },
 			InCombatLockdown = function() return false end,
@@ -718,6 +771,10 @@ insulate("next item", function()
 		{ "waits for the loot of a Disenchant that landed", cast = "UNIT_SPELLCAST_SUCCEEDED", held = true, slot = 2 },
 		{ "never comes with other loot before the cast lands", held = true, loot = true, slot = 2 },
 		{ "leaves a cursor the player moved", moved = 1, slot = 1 },
+		-- Opening one clam after another would have gone on to disenchant the green beside them.
+		{ "is the next to open after one is opened, past an item to disenchant", loots = { 2, 4 }, slot = 4 },
+		{ "stops once nothing is left to open", loots = { 2 }, slot = 2 },
+		{ "stays on a stack until its last one is opened", loots = { 2, 4 }, stays = true, slot = 2 },
 	}) do
 		it(case[1], function() assert.equals(case.slot, cursorAfter(case)) end)
 	end
@@ -1283,6 +1340,10 @@ insulate("takeover tooltip", function()
 		local ns = load()
 		assert.same({ { "<Click to Disenchant>" } },
 			lines({ takeover = true, mouse = true, action = ns.ACTIONS.disenchant }))
+	end)
+	it("says Open by the game's own word", function()
+		local ns = load()
+		assert.same({ { "<Click to Open>" } }, lines({ takeover = true, action = ns.ACTIONS.open }))
 	end)
 	it("shows the use button's icon on a controller", function()
 		local ns = load()

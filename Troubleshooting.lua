@@ -92,6 +92,7 @@ toolkit:PictureWhen(ns.module, {
 	{ "om-next-lost", "loot settled", in_bags = false },
 	{ "om-rings", "glow", visible = true, test = true },
 	{ "om-icon", "glow", icon = true },
+	{ "om-open", "press", action = "open" },
 })
 
 -- Test Marks gives every item with no action a stand-in from its item class, with the real action's color, icon and

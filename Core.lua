@@ -112,13 +112,18 @@ local function Prepare(self, bag, slot, down, via)
 		local info = C_Container.GetContainerItemInfo(bag, slot)
 		acted = { bag = bag, slot = slot, itemID = info.itemID, key = action.key, action = action,
 			itemButton = self.itemButton or select(3, ns.TargetSlot()) }
-		castSpell = action.type == "spell" and action.value or select(2, C_Item.GetItemSpell(action.value))
+		castSpell = action.type == "spell" and action.value or action.itemID and select(2, C_Item.GetItemSpell(action.value)) or nil
 	end
 	-- Troubleshooting.lua, which no player's build loads.
 	if acts and ns.WatchPress then
 		ns.WatchPress()
 	end
 	self:SetAttribute("type", action.type)
+	-- The slot itself is used, never the item by name, which could be another stack (SecureTemplates.lua, SecureCmdItemParse).
+	if action == ns.ACTIONS.open then
+		self:SetAttribute("item", bag .. " " .. slot)
+		return
+	end
 	self:SetAttribute(action.type, action.value)
 	self:SetAttribute("target-bag", bag)
 	self:SetAttribute("target-slot", slot)
