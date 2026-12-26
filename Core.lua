@@ -400,12 +400,16 @@ function ApplyBindings(retake)
 		owner:Execute([[ self:RunAttribute("_retake") ]])
 	end
 end
+ApplyBindings = toolkit:Timed(ns.module, "pad keys", ApplyBindings)
 
 -- The item is gone, opened, learned or refused for good. One the game holds for a cast or a loot window is not done yet.
 -- After a failed cast only a refusal counts, so nothing that happens to the item later moves the cursor.
 local function Done(item)
 	if item.failed then
 		return ns.Refused(item.itemID)
+	end
+	if item.spent then
+		return true
 	end
 	local info = C_Container.GetContainerItemInfo(item.bag, item.slot)
 	if not info or info.itemID ~= item.itemID then
@@ -492,18 +496,26 @@ end
 -- A frame later, since inside the loot window's own OnHide the bags do not keep it (docs/design.md, the takeover).
 local TakeBack = toolkit:Coalesce(ns.module, function()
 	local manager = GamepadMode.FrameControlsManager
-	local kept = manager.isUIFocused
+	local kept, started, hidden, shown = manager.isUIFocused, debugprofilestop()
 	if not kept and not LootFrame:IsShown() and ns.TakeoverOn() and ns.BagsOpen() and toolkit.IsGamepadUI()
 		and not InCombatLockdown() then
 		manager:FrameHidden(ContainerFrameCombinedBags)
+		hidden = debugprofilestop()
 		manager:FrameShown(ContainerFrameCombinedBags)
+		shown = debugprofilestop()
 	end
 	ns.module.log.working("loot closed", "from_item", LootFrame.acquiredFromItem, "auto", LootFrame.isAutoLoot,
-		"focus_kept", kept, "focus_now", BagsHaveController(manager), "game_fixed", false)
+		"focus_kept", kept, "focus_now", BagsHaveController(manager), "game_fixed", false,
+		"hide_ms", shown and ("%.1f"):format(hidden - started), "show_ms", shown and ("%.1f"):format(shown - hidden))
 end, nil, "bags take the controller back")
 
 -- Once the game leaves the bags the controller by itself, this is not needed and stops listening until the next login.
 local function LootClosed()
+	-- The game takes a disenchanted item out of its slot up to a second after its loot. Waiting for that showed the cursor
+	-- on the old item first.
+	if acted and acted.landed and acted.action == ns.ACTIONS.disenchant then
+		acted.spent = true
+	end
 	local due = bagsDue and ns.TakeoverOn() and toolkit.IsGamepadUI() and not InCombatLockdown()
 	bagsDue = false
 	if not due then
@@ -524,7 +536,7 @@ local function CastEnded(spellID, landed)
 	end
 	castSpell = nil
 	if acted then
-		acted.failed = not landed
+		acted.landed, acted.failed = landed, not landed
 	end
 	ns.EndCast(landed)
 end

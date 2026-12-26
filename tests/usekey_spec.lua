@@ -778,31 +778,48 @@ insulate("next item", function()
 			assert.equals(case.stopped or false, callbacks["LootFrame.Hide"] == nil)
 		end)
 	end
-	-- The cursor went to a slot just emptied, from marks older than the change that made the item done.
-	it("reads the marks again before the cursor goes on", function()
-		local hooks, gone, reread = {}, false, false
-		local ns = load()
-		ns.db, ns.options = {}, {}
-		local hook = hooksecurefunc
-		rawset(_G, "hooksecurefunc", function(_, name, fn) hooks[name] = fn end)
-		rawset(_G, "SmartNavigation", { SelectButton = function() end, RegisterCallback = function() end,
-			GetCurrentButton = function() end, GetCurrentButtonContext = function() end })
-		rawset(_G, "C_Container", { GetContainerItemID = function() return 1 end,
-			GetContainerItemInfo = function() return not gone and { itemID = 1, quality = 2 } or nil end })
-		client.Fire("PLAYER_LOGIN")
-		rawset(_G, "hooksecurefunc", hook)
-		ns.MarksOn = function() return true end
-		ns.TargetSlot = function() return 0, 1 end
-		ns.ActionFor = function() return ns.ACTIONS.disenchant end
-		ns.button:GetScript("PreClick")(ns.button, "LeftButton", false)
-		ns.RefreshItems = function() reread = true end
-		hooks.SelectButton()
-		assert.is_false(reread)
-		gone = true
-		hooks.SelectButton()
-		assert.same({}, client.errors)
-		assert.is_true(reread)
-	end)
+	-- The marks are read again first, or the cursor went to a slot just emptied. A cursor that waited for the game to take a
+	-- disenchanted item was seen on the old item, then on the next.
+	for _, case in ipairs({ { "goes on once the item is gone", gone = true, goes = true },
+		{ "goes on as a Disenchant's loot closes, with the item still in its slot", cast = "SUCCEEDED", goes = true },
+		{ "stays as other loot closes after a Disenchant that failed", cast = "FAILED", goes = false } }) do
+		it(case[1], function()
+			local callbacks, hooks, gone, reread = {}, {}, false, false
+			local ns = load()
+			ns.db, ns.options = {}, {}
+			local kept = {}
+			for name, value in pairs({
+				hooksecurefunc = function(_, name, fn) hooks[name] = fn end,
+				EventRegistry = { RegisterCallback = function(_, event, fn) callbacks[event] = fn end },
+				SmartNavigation = { SelectButton = function() end, RegisterCallback = function() end, GetCurrentButton = function() end,
+					GetCurrentButtonContext = function() end },
+				C_Container = { GetContainerItemID = function() return 1 end,
+					GetContainerItemInfo = function() return not gone and { itemID = 1, quality = 2 } or nil end },
+			}) do
+				kept[name] = rawget(_G, name) or false
+				rawset(_G, name, value)
+			end
+			client.Fire("PLAYER_LOGIN")
+			ns.MarksOn = function() return true end
+			ns.TargetSlot = function() return 0, 1 end
+			ns.ActionFor = function() return ns.ACTIONS.disenchant end
+			ns.button:GetScript("PreClick")(ns.button, "LeftButton", false)
+			ns.RefreshItems = function() reread = true end
+			hooks.SelectButton()
+			assert.is_false(reread)
+			if case.cast then
+				client.Fire("UNIT_SPELLCAST_" .. case.cast, "player", "guid", 13262)
+				hooks.SelectButton()
+				assert.is_false(reread)
+				callbacks["LootFrame.Hide"]()
+			end
+			gone = case.gone or false
+			hooks.SelectButton()
+			for name, value in pairs(kept) do rawset(_G, name, value or nil) end
+			assert.same({}, client.errors)
+			assert.equals(case.goes, reread)
+		end)
+	end
 	-- With Cast on Key Down off, a press begun in a cast and let go after the jump cast on the next item.
 	for _, case in ipairs({ { "acts on release on the item the press began on", from = 1, to = 1, acts = true },
 		{ "does nothing on release on another item", from = 1, to = 2 },
