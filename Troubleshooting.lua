@@ -163,11 +163,7 @@ local LogBoxes = toolkit:Coalesce(ns.module, function()
 		for slot = 1, C_Container.GetContainerNumSlots(bag) do
 			local info = C_Container.GetContainerItemInfo(bag, slot)
 			if info and (info.hasLoot or ns.LOCKBOXES[info.itemID]) then
-				local locked = false
-				local tooltip = C_TooltipInfo.GetBagItem(bag, slot)
-				for _, line in ipairs(tooltip and tooltip.lines or {}) do
-					locked = locked or line.leftText == LOCKED
-				end
+				local locked = ns.StillLocked(bag, slot)
 				local state = ("%d %s %s"):format(info.itemID, tostring(info.hasLoot), tostring(locked))
 				if not boxes[state] then
 					boxes[state] = true

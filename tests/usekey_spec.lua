@@ -22,6 +22,19 @@ rawset(_G, "NUM_TOTAL_BAG_FRAMES", 5)
 rawset(_G, "KEYRING_CONTAINER", -2)
 rawset(_G, "GamepadBagBar", { GetBagButton = function() end })
 
+-- A lockbox as the client answers for it, seen on the Deck on build 71619: with loot while it is still locked, and told from
+-- an open one by its tooltip alone. The item functions a case needs beside these are its own.
+local function boxAPI(case, items)
+	rawset(_G, "LOCKED", "Locked")
+	rawset(_G, "C_TooltipInfo", { GetBagItem = function()
+		return { lines = { { leftText = "Lockbox" }, { leftText = case.opened and "" or LOCKED } } }
+	end })
+	items.IsItemDataCachedByID = function() return not case.unloaded end
+	items.GetItemInfo = items.GetItemInfo or function() end
+	rawset(_G, "C_Item", items)
+	return { itemID = case.item, hasLoot = true, isLocked = false }
+end
+
 local function load()
 	client.ClearFrames()
 	local ns = {}
@@ -217,12 +230,12 @@ end
 -- The real ActionFor on a Golden Skeleton Key's lock (skill 125) for a character with no Pick Lock.
 local function keyPress(case)
 	local ns = load()
+	local info = boxAPI({ item = 4636 }, { GetItemCount = function(itemID) return case.keys[itemID] and 1 or 0 end })
 	rawset(_G, "C_Container", {
 		GetContainerItemID = function() return 4636 end,
-		GetContainerItemInfo = function() return { itemID = 4636 } end,
+		GetContainerItemInfo = function() return info end,
 		GetContainerItemEquipmentSetInfo = function() return false end,
 	})
-	rawset(_G, "C_Item", { GetItemCount = function(itemID) return case.keys[itemID] and 1 or 0 end })
 	rawset(_G, "C_SpellBook", { IsSpellKnown = function() return false end })
 	rawset(_G, "C_SkillInfo", { GetSkillLineInfoByID = function(skillLine)
 		return skillLine == 164 and { rank = case.blacksmithing, modifier = 0 } or nil
@@ -266,19 +279,19 @@ end)
 -- The real ActionFor on a lockbox (skill 125) or scroll (rank 50) for a character that knows the case's spell.
 local function skillAction(case)
 	local ns = load()
+	local info = boxAPI(case, { GetItemCount = function(itemID) return itemID == case.key and 1 or 0 end })
 	rawset(_G, "C_Container", {
 		GetContainerItemID = function() return case.item end,
-		GetContainerItemInfo = function() return { itemID = case.item } end,
+		GetContainerItemInfo = function() return info end,
 		GetContainerItemEquipmentSetInfo = function() return false end,
 	})
-	rawset(_G, "C_Item", { GetItemCount = function(itemID) return itemID == case.key and 1 or 0 end })
 	rawset(_G, "C_SpellBook", { IsSpellKnown = function(spellID) return spellID == case.knows end })
 	rawset(_G, "C_SkillInfo", { GetSkillLineInfoByID = function(skillLine)
 		return skillLine == case.skill and { rank = case.rank, modifier = 0 }
 			or skillLine == 164 and { rank = 300, modifier = 0 } or nil
 	end })
 	local action = ns.ActionFor(0, 1)
-	return action and action.key
+	return action and action.key, ns.awaited[case.item]
 end
 
 -- An item above the player's skill had no mark, and a greyed one must not hide a key that opens it.
@@ -289,12 +302,17 @@ insulate("skill too low", function()
 		{ "picks a lockbox at its skill", item = BOX, knows = PICK_LOCK, skill = 633, rank = 125, action = "pickLock" },
 		{ "uses a key before greying a lockbox", item = BOX, knows = PICK_LOCK, skill = 633, rank = 124, key = 15870, action = "key" },
 		{ "leaves a lockbox unmarked without Pick Lock", item = BOX },
+		{ "leaves a lockbox that is already open", item = BOX, knows = PICK_LOCK, skill = 633, rank = 300, key = 15870, opened = true },
+		-- Read before the game has loaded the box, its tooltip has no line for the lock.
+		{ "waits for a lockbox the game has not loaded", item = BOX, knows = PICK_LOCK, skill = 633, rank = 300, unloaded = true, waits = true },
 		{ "greys a scroll", item = SCROLL, knows = COMPREHEND, skill = 3012, rank = 49, action = "greyed" },
 		{ "comprehends a scroll at its rank", item = SCROLL, knows = COMPREHEND, skill = 3012, rank = 50, action = "comprehend" },
 		{ "leaves a scroll unmarked without Comprehend Scroll", item = SCROLL },
 	}) do
 		it(case[1], function()
-			assert.equals(case.action, skillAction(case))
+			local action, waits = skillAction(case)
+			assert.equals(case.action, action)
+			assert.equals(case.waits, waits)
 		end)
 	end
 end)

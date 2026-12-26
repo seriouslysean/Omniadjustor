@@ -69,10 +69,13 @@ Waiting for item data uses `GET_ITEM_INFO_RECEIVED`, only for an item the marks 
 
 ## Items
 
-- Items are matched by ID and game data, never names or tooltip text. Lockboxes, keys, scrolls, item levels and not-disenchantable items come from `Data/Seed.lua` ("Seed tables" below). Quality, class and item set from the game.
+- Items are matched by ID and game data, never names or tooltip text. One state is read from a tooltip, whether a box is still locked (below). Lockboxes, keys, scrolls, item levels and not-disenchantable items come from `Data/Seed.lua` ("Seed tables" below). Quality, class and item set from the game.
 - Items in an equipment set are never acted on (`C_Container.GetContainerItemEquipmentSetInfo`). Spec: "refuses an equipment set item with both options on".
 - Disenchant takes uncommon to epic weapons and armor in the game's item level range. Epics and item set pieces only while the Disenchant Epics or Disenchant Item Sets option is on. An epic set piece needs both. Never a legendary. Quest items, items that start a quest and items whose data has not loaded are grey. Disenchanting cannot be undone. Specs: the "Disenchant" rows.
-- A lockbox is picked when the character knows Pick Lock at the lock's skill. Otherwise the key that opens the lowest lock it still beats, so a better key is kept for harder locks. A key's own skill, level and class requirements are checked. A box with loot (`hasLoot`) was picked already and is left for the player's own right-click. Specs: "keys", "skill too low".
+- A lockbox is picked when the character knows Pick Lock at the lock's skill. Otherwise the key that opens the lowest lock it still beats, so a better key is kept for harder locks. A key's own skill, level and class requirements are checked. A box already open is left for the player's own right-click. Specs: "keys", "skill too low".
+- A box is locked while its tooltip has the game's own word for it (`LOCKED`), compared whole and in the player's language. `hasLoot` does not tell. On the Deck, 2026-12-26, build 71619, a Heavy Bronze Lockbox (item 4633) had it true with the lock still on, so Pick Lock and keys passed over every locked box. Of the game's data only the tooltip has the lock, and its line has no type or ID of its own (`TooltipInfoSharedDocumentation.lua`). A box whose data has not loaded waits for it. Specs: the lockbox rows of "skill too low".
+  - Seen in game: a locked box reads as locked.
+  - Not seen in game: a picked box reads as open, Pick Lock or a key on a box, and the marks changing right after.
 - A lockbox or scroll above the character's skill is grey only when the character knows Pick Lock or Comprehend Scroll. Without the spell it is unmarked.
 - Lockbox peek (Forever hotfix of 2026-11-22). Opening a picked box loots it all for now. The rule above holds either way, since opening stays the player's own click.
 
@@ -112,7 +115,7 @@ What the game can say at run time, read from its API documentation and data tabl
 - Whether the options page's two checkboxes and two key rows take the d-pad, and the checkboxes repaint the marks.
 - Whether the overlays draw over the item and stay put as bag frames are raised.
 - Whether the state driver drops the pad keys at the first moment of a fight with the bags open, and `PLAYER_REGEN_ENABLED` brings them back.
-- Whether `hasLoot` is false on a locked box and true once picked.
+- Whether a box loses its `LOCKED` line once picked, and whether the marks hear of it (an event the marks read the bags on). A press reads the box again either way. It needs a character with Pick Lock or a key.
 - Whether Pick Lock and Comprehend Scroll leave `SpellCanTargetItem()` true after the cast, and `CURRENT_SPELL_CAST_CHANGED`, which opens or closes bags on item targeting, leaves the cast alone.
 - Whether Alt let go outside the game window ends the hold takeover. With no `MODIFIER_STATE_CHANGED` for it, the bags stay dimmed until the next Alt or Ctrl change, a bag close, a fight or a click on a valid item. That click casts nothing and ends the takeover, if `IsAltKeyDown` is right by then. Spec: "a click with Alt let go unseen casts nothing". Test: hold Alt with the bags open, Alt+Tab away, let go, and come back.
 - Whether `UnitClassBase("player")` is readable while unit identity is restricted (documented `SecretWhenUnitIdentityRestricted`). It is read only for a character holding a class-bound key.

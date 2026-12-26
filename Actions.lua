@@ -138,6 +138,22 @@ end
 -- Items refused only because their data had not loaded. Asking loads it, and Marks.lua reads the marks again as it comes.
 ns.awaited = {}
 
+-- Whether a box is still locked, or nil while the game has not loaded it. The game marks a locked box as one with loot, as it
+-- does an open one (docs/design.md, "Items"). Only the tooltip's line tells them apart, the game's own word in the player's
+-- language (LOCKED).
+function ns.StillLocked(bag, slot)
+	local tooltip = C_Item.IsItemDataCachedByID(C_Container.GetContainerItemID(bag, slot)) and C_TooltipInfo.GetBagItem(bag, slot)
+	if not tooltip then
+		return nil
+	end
+	for _, line in ipairs(tooltip.lines) do
+		if line.leftText == LOCKED then
+			return true
+		end
+	end
+	return false
+end
+
 -- The action for the item in this slot, or nil and the reason. ns.GREYED and the reason for an item shown but
 -- refused. Equipment set items and items being moved are left alone.
 local function ActionFor(bag, slot)
@@ -171,8 +187,13 @@ local function ActionFor(bag, slot)
 		return nil, "in an equipment set"
 	end
 	if lockNeed then
-		-- An opened box can be looted, not picked again.
-		if info.hasLoot then
+		local locked = ns.StillLocked(bag, slot)
+		if locked == nil then
+			C_Item.GetItemInfo(itemID)
+			ns.awaited[itemID] = true
+			return nil, "item data not loaded"
+		end
+		if not locked then
 			return nil, "box already open"
 		end
 		if known.pickLock and known.lockRank >= lockNeed then
