@@ -100,7 +100,7 @@ local function Prepare(self, bag, slot, down, via)
 	end
 	if acts then
 		local info = C_Container.GetContainerItemInfo(bag, slot)
-		acted = { bag = bag, slot = slot, itemID = info.itemID, quality = info.quality, key = action.key, action = action,
+		acted = { bag = bag, slot = slot, itemID = info.itemID, key = action.key, action = action,
 			itemButton = self.itemButton or select(3, ns.TargetSlot()) }
 		castSpell = action.type == "spell" and action.value or select(2, C_Item.GetItemSpell(action.value))
 		lootDue = action == ns.ACTIONS.disenchant
@@ -425,7 +425,7 @@ function ns.MoveOn()
 	if not moves or bag ~= last.bag or slot ~= last.slot then
 		return
 	end
-	local nextButton = ns.NextItem(itemButton, last)
+	local nextButton = ns.NextItem(itemButton, last.key)
 	ns.module.log.working("next item", "bag", nextButton and nextButton:GetBagID(), "slot", nextButton and nextButton:GetID())
 	if nextButton then
 		local frame = SmartNavigation:GetActiveFrame()

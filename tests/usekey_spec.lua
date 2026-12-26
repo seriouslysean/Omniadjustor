@@ -641,7 +641,7 @@ insulate("takeover", function()
 end)
 
 -- A controller press on slot 2 of a bag of greens, one row of slots, and what became of it. Returns the slot the cursor
--- is on, through the real action rules. Slot 4 is a blue.
+-- is on, through the real action rules. Slot 3 is a blue. Slot 4 is an epic, which the options leave out.
 insulate("next item", function()
 	local function cursorAfter(case)
 		rawset(Enum, "ItemQuality", { Epic = 4 })
@@ -650,7 +650,7 @@ insulate("next item", function()
 		ns.options, ns.db, ns.RefreshMarks = {}, {}, function() end
 		local bag, buttons = {}, {}
 		for slot = 1, 4 do
-			bag[slot] = { itemID = slot, quality = slot == 4 and 3 or 2 }
+			bag[slot] = { itemID = slot, quality = math.max(slot, 2) }
 			buttons[slot] = item(slot)
 			buttons[slot].GetTop, buttons[slot].GetLeft = function() return 0 end, function() return slot end
 		end
@@ -682,8 +682,8 @@ insulate("next item", function()
 	for _, case in ipairs({
 		{ "is the one after the item that is done", slot = 3 },
 		{ "is the first again after the last", empty = { 3 }, slot = 1 },
-		-- Pressing one button over and over would have destroyed a blue the player never picked.
-		{ "is never of a better quality to disenchant", empty = { 1, 3 }, slot = 2 },
+		-- Pressing one button over and over would have destroyed an epic the options keep.
+		{ "is never one the options leave out", empty = { 1, 3 }, slot = 2 },
 		{ "waits while the game holds the item", held = true, slot = 2 },
 		{ "waits after a cast that failed", failed = true, slot = 2 },
 		{ "leaves a cursor the player moved", moved = 1, slot = 1 },

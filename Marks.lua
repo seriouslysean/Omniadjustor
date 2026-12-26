@@ -412,15 +412,14 @@ local function Before(a, b)
 	return a:GetLeft() < b:GetLeft()
 end
 
--- The next item the same action works on, past this one and then from the first. A mark means every rule allowed it.
--- Disenchant never moves up in quality by itself, since it can't be undone. A better item is the player's to pick.
-function ns.NextItem(from, last)
+-- The next item the same action works on, past this one and then from the first. A mark means every rule and option
+-- allowed it.
+function ns.NextItem(from, key)
 	local after, first
 	for _, frame in ipairs(ShownBagFrames()) do
 		for _, itemButton in frame:EnumerateValidItems() do
 			local action = itemButton ~= from and ItemShown(itemButton) and ns.MarkedAction(itemButton)
-			if action and action.key == last.key and (action ~= ns.ACTIONS.disenchant or
-				C_Container.GetContainerItemInfo(itemButton:GetBagID(), itemButton:GetID()).quality <= last.quality) then
+			if action and action.key == key then
 				if Before(from, itemButton) and (not after or Before(itemButton, after)) then
 					after = itemButton
 				end
