@@ -41,6 +41,7 @@ table.insert(ns.commands, { action = "status", description = "Show your keys and
 -- question loot settled: whether the bags still have the controller a second after the loot window closed
 -- question cast light: whether the item being worked on is lit halfway through its cast
 -- question next item: where the cursor went once an item was done, or why it did not go on
+-- question box: whether the game marks a box that is still locked as one that opens
 -- question focus trace: which code moved the controller's focus, and how long after a loot window closed
 -- Long enough for a press's cast to end, in seconds. The first cast after a press ends the wait.
 local PRESS_WAIT = 10
@@ -154,7 +155,32 @@ local function Trace(owner, name)
 	end)
 end
 
+-- Each lockbox and each item the game marks as one that opens, once for each state it is seen in. The tooltip is read here
+-- alone, for a box's lock. No action is chosen from it.
+local boxes = {}
+local LogBoxes = toolkit:Coalesce(ns.module, function()
+	for bag = 0, NUM_BAG_SLOTS do
+		for slot = 1, C_Container.GetContainerNumSlots(bag) do
+			local info = C_Container.GetContainerItemInfo(bag, slot)
+			if info and (info.hasLoot or ns.LOCKBOXES[info.itemID]) then
+				local locked = false
+				local tooltip = C_TooltipInfo.GetBagItem(bag, slot)
+				for _, line in ipairs(tooltip and tooltip.lines or {}) do
+					locked = locked or line.leftText == LOCKED
+				end
+				local state = ("%d %s %s"):format(info.itemID, tostring(info.hasLoot), tostring(locked))
+				if not boxes[state] then
+					boxes[state] = true
+					ns.module.log.working("box", "item", info.itemID, "lockbox", ns.LOCKBOXES[info.itemID] ~= nil, "opens", info.hasLoot,
+						"locked", locked)
+				end
+			end
+		end
+	end
+end, nil, "boxes")
+
 function ns.StartTroubleshooting()
+	EventRegistry:RegisterCallback("ContainerFrame.OpenBag", LogBoxes, boxes)
 	-- Test Marks left on keeps its marks through a reload.
 	if ns.options.testMarks then
 		ns.TestAction = TestAction
