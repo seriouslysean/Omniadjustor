@@ -79,6 +79,9 @@ local function Prepare(self, bag, slot, down, via)
 	-- A button pressed over and over is pressed through the cast too. A second cast would go to the item the first one uses.
 	elseif UnitCastingInfo("player") then
 		reason = "a cast is running"
+	-- The cursor rests on a used item until its loot window opens. A second press would cast on an item that is gone.
+	elseif acted and acted.looting and bag == acted.bag and slot == acted.slot then
+		reason = "its loot is on the way"
 	elseif bag then
 		-- Read live, never from the marks. The item may have changed since.
 		ns.ForgetPlayer()
@@ -438,16 +441,20 @@ end
 
 -- On a controller, in the takeover, once the item is done the cursor goes to the next one the same action works on, so one
 -- button works through them all.
--- It waits while another window has the cursor, and leaves a cursor the player has moved where it is.
--- SetTargetButtonForFrame is Blizzard's door for addons (SecureHelper.lua, WrapFunction). The target is let go at once,
--- or the bags would open on it the next time.
+-- It goes once. While the item's loot is on its way or its window is open, the next item is only named as the bags' target,
+-- and the bags come back on it. It waits while any other window has the cursor, and leaves a cursor the player has moved.
+-- SetTargetButtonForFrame is Blizzard's door for addons (SecureHelper.lua, WrapFunction). It moves the cursor in the frame
+-- that has it, and only names the target in one that has not. The game drops the target as the bags close.
 function ns.MoveOn()
 	if not acted or InCombatLockdown() or not Done(acted) then
 		return
 	end
 	local moves = ns.TakeoverOn() and toolkit.IsGamepadUI()
 	local bag, slot, itemButton = ns.TargetSlot()
-	if moves and not bag then
+	if moves and bag and acted.looting then
+		return
+	end
+	if moves and not bag and not acted.left then
 		if not acted.waits then
 			acted.waits = true
 			ns.module.log.working("next item", "why", "no_cursor_in_bags")
@@ -459,17 +466,32 @@ function ns.MoveOn()
 	if not moves then
 		return
 	end
-	if bag ~= last.bag or slot ~= last.slot then
+	if bag and (bag ~= last.bag or slot ~= last.slot) then
 		ns.module.log.working("next item", "why", "cursor_moved", "bag", bag, "slot", slot)
 		return
 	end
-	local nextButton = ns.NextItem(itemButton, last.key)
+	local nextButton = ns.NextItem(itemButton or last.left, last.key)
 	ns.module.log.working("next item", "why", nextButton and "went_on" or "none_left", "bag", nextButton and nextButton:GetBagID(),
-		"slot", nextButton and nextButton:GetID())
+		"slot", nextButton and nextButton:GetID(), "in_loot", not bag)
 	if nextButton then
-		local frame = SmartNavigation:GetActiveFrame()
-		SmartNavigation:SetTargetButtonForFrame(frame, nextButton)
-		SmartNavigation:SetTargetButtonForFrame(frame, nil)
+		SmartNavigation:SetTargetButtonForFrame(ContainerFrameCombinedBags, nextButton)
+	end
+end
+
+-- The bags come back from a loot window on the button they were left on, and no door for addons changes which. Left with
+-- none selected, they come back on their target (SmartNavigation.lua, SetActiveFrame and SelectFirstButton). So a used item
+-- is made the target and let go of as its loot window opens. MoveOn names the next item once this one is done.
+-- Blizzard hides the bags' footer just before the window takes the cursor (FrameControlsManager.lua, FocusFrame;
+-- ContainerFrame.lua, UnfocusGamepad), so this runs after that (HookFooter).
+local function BagsLeft()
+	if not acted or not LootFrame:IsShown() or not ns.TakeoverOn() then
+		return
+	end
+	local bag, slot, itemButton = ns.TargetSlot()
+	if bag == acted.bag and slot == acted.slot then
+		acted.left = itemButton
+		SmartNavigation:SetTargetButtonForFrame(ContainerFrameCombinedBags, itemButton)
+		SmartNavigation:HideCursor()
 	end
 end
 
@@ -542,7 +564,7 @@ local function CastFailed(_, _, spellID)
 end
 
 -- The footer exists once the gamepad bags are set up (ContainerFrameCombinedBagsMixin:SetupGamepad), so it is hooked on
--- first sight. A hook runs after Blizzard's Refresh and leaves its state untouched.
+-- first sight. A hook runs after Blizzard's own and leaves its state untouched.
 local footerHooked = false
 local function HookFooter()
 	local footer = not footerHooked and ContainerFrameCombinedBags.gamepadFooter
@@ -552,6 +574,7 @@ local function HookFooter()
 			ApplyBindings(true)
 			ns.LayoutChanged()
 		end)
+		hooksecurefunc(footer, "HideAndDeactivateBindings", BagsLeft)
 	end
 end
 
@@ -581,8 +604,9 @@ events = toolkit:EventFrame(ns.module, {
 		hooksecurefunc(SmartNavigation, "SelectButton", function()
 			HookFooter()
 			ApplyBindings()
-			-- The marks may be older than the change that made the item done, so they are read again first.
-			if acted and Done(acted) then
+			-- The marks may be older than the change that made the item done, so they are read again first. A used item changes
+			-- no other mark, so its loot window costs no second read.
+			if acted and not acted.looting and Done(acted) then
 				ns.RefreshItems()
 			end
 		end)
@@ -611,12 +635,18 @@ events = toolkit:EventFrame(ns.module, {
 	end,
 	-- Blizzard's action buttons read a cast that lands as this one, then a stop (ActionButton.lua, StopSpellCastAnim).
 	UNIT_SPELLCAST_SUCCEEDED = function(_, _, spellID) CastEnded(spellID, true) end,
-	-- A disenchanted item is used up, though the game takes it out of its slot later. The cursor goes on before the loot
-	-- window opens (LOOT_OPENED), so the bags take the controller back on the next item. Any earlier, a press could start a
-	-- cast while this loot is still on its way.
+	-- A disenchanted item is used up, though the game takes it out of its slot later. The cursor stays until the loot is
+	-- over, or it would go on, leave for the loot window and come back.
 	LOOT_READY = function()
-		if acted and acted.landed and acted.action == ns.ACTIONS.disenchant then
-			acted.spent = true
+		local spent = acted and acted.landed and acted.action == ns.ACTIONS.disenchant
+		if spent or acted and acted.action == ns.ACTIONS.open then
+			acted.spent, acted.looting = spent, true
+		end
+	end,
+	-- Sent before the loot window fades, and with no window at all.
+	LOOT_CLOSED = function()
+		if acted and acted.looting then
+			acted.looting = nil
 			ns.MoveOn()
 		end
 	end,

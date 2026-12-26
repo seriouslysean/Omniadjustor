@@ -711,7 +711,8 @@ end)
 -- A controller press on slot 2 of a bag of greens, one row of slots, and what became of it. Returns the slot the cursor
 -- is on, through the real action rules. Slot 3 is a blue. Slot 4 is an epic, which the options leave out.
 insulate("next item", function()
-	local function cursorAfter(case)
+	-- The bag, its buttons and the addon, with the item functions the rules read. more: a case's own globals.
+	local function bagOfGreens(case, more)
 		rawset(Enum, "ItemQuality", { Epic = 4 })
 		rawset(_G, "ITEM_QUALITY_COLORS", { [4] = { color = {} } })
 		local ns = load()
@@ -724,7 +725,6 @@ insulate("next item", function()
 		end
 		for _, slot in ipairs(case.empty or {}) do bag[slot] = nil end
 		for _, slot in ipairs(case.loots or {}) do bag[slot].hasLoot = true end
-		local current = buttons[2]
 		for name, value in pairs({
 			C_Container = { GetContainerItemID = function(_, slot) return bag[slot] and bag[slot].itemID end,
 				GetContainerItemInfo = function(_, slot) return bag[slot] end,
@@ -738,17 +738,23 @@ insulate("next item", function()
 			InCombatLockdown = function() return false end,
 			ContainerFrameCombinedBags = { IsShown = function() return true end, EnumerateValidItems = function() return ipairs(buttons) end },
 			ContainerFrameContainer = { ContainerFrames = {} },
-			SmartNavigation = { GetCurrentButton = function() return current end, GetActiveFrame = function() return {} end,
-				SetTargetButtonForFrame = function(_, _, button) current = button or current end },
 		}) do rawset(_G, name, value) end
+		for name, value in pairs(more) do rawset(_G, name, value) end
 		ns.toolkit.IsGamepadUI = function() return true end
+		return ns, bag, buttons
+	end
+	local function cursorAfter(case)
+		local current
+		local ns, bag, buttons = bagOfGreens(case, { SmartNavigation = { GetCurrentButton = function() return current end,
+			SetTargetButtonForFrame = function(_, _, button) current = button end } })
+		current = buttons[2]
 		ns.MarkTakeover(true)
 		ns.button:GetScript("PreClick")(ns.button, "LeftButton", false)
 		if case.moved then current = buttons[case.moved] end
 		if case.cast then client.Fire(case.cast, "player", "guid", 13262) end
 		if case.refused then ns.db.refused = { [2] = select(2, GetBuildInfo()) } end
 		if case.held then bag[2].isLocked = true elseif not case.stays then bag[2] = nil end
-		if case.loot then client.Fire("LOOT_READY", true) else ns.MoveOn() end
+		if case.loot then client.Fire("LOOT_READY", true) client.Fire("LOOT_CLOSED") else ns.MoveOn() end
 		assert.same({}, client.errors)
 		return current:GetID()
 	end
@@ -764,8 +770,8 @@ insulate("next item", function()
 		{ "never comes after a cast that failed quietly", cast = "UNIT_SPELLCAST_FAILED_QUIET", slot = 2 },
 		{ "never comes after a cast cut short", cast = "UNIT_SPELLCAST_INTERRUPTED", slot = 2 },
 		{ "comes once the game refuses the item for good", cast = "UNIT_SPELLCAST_FAILED", stays = true, refused = true, slot = 3 },
-		-- Later, the bags took the controller back on the used item and the cursor was seen to move twice.
-		{ "comes as a Disenchant's loot is ready, with the item still held", cast = "UNIT_SPELLCAST_SUCCEEDED", held = true, loot = true,
+		-- The game takes a disenchanted item out of its slot up to a second after its loot.
+		{ "comes once a Disenchant's loot is over, with the item still held", cast = "UNIT_SPELLCAST_SUCCEEDED", held = true, loot = true,
 			slot = 3 },
 		-- Sooner, a press could start the next cast while this loot was still on its way.
 		{ "waits for the loot of a Disenchant that landed", cast = "UNIT_SPELLCAST_SUCCEEDED", held = true, slot = 2 },
@@ -777,6 +783,128 @@ insulate("next item", function()
 		{ "stays on a stack until its last one is opened", loots = { 2, 4 }, stays = true, slot = 2 },
 	}) do
 		it(case[1], function() assert.equals(case.slot, cursorAfter(case)) end)
+	end
+	-- Deck: the cursor went to the next item, off to the loot window, and back again. Each case is one press on slot 2, from
+	-- the cast to the bags having the controller back. The path is every button the cursor was put on, L the loot window's.
+	local function cursorPath(case)
+		local path, kept, callbacks, attributes = {}, {}, {}, {}
+		local nav, manager, lootShown, hides, reads = { infos = {} }, {}, false, 0, 0
+		-- Blizzard's cursor as far as this needs it (SmartNavigation.lua, SetActiveFrame, SelectFirstButton, HideCursor).
+		function nav:GetCurrentButton() return self.current end
+		function nav:GetCurrentButtonContext() return self.current and self.current.buttonContext end
+		function nav.RegisterCallback() end
+		function nav:SelectButton(button)
+			if not self.active or button == self.current then return end
+			self.current = button
+			if button then path[#path + 1] = button.GetID and button:GetID() or "L" end
+		end
+		function nav:HideCursor()
+			hides = hides + 1
+			self:SelectButton(nil)
+		end
+		function nav:SetTargetButtonForFrame(frame, button)
+			self.infos[frame].target = button
+			if self.active == self.infos[frame] and button then self:SelectButton(button) end
+		end
+		local function Activate(frame)
+			if nav.active then nav.active.last = nav.current end
+			nav:SelectButton(nil)
+			nav.active = frame and nav.infos[frame]
+			if frame then nav:SelectButton(nav.active.last or nav.active.target) end
+		end
+		-- And its manager (FrameControlsManager.lua, FocusFrame, SetUIFocusState).
+		function manager:GetActiveFrame() return self.active end
+		local function Focus(frame)
+			if manager.active and manager.active.gamepadFooter then manager.active.gamepadFooter:HideAndDeactivateBindings() end
+			manager.active, manager.isUIFocused = frame or manager.active, frame ~= nil
+			Activate(frame)
+			callbacks["Gamepad.RefreshFrameFocus"]()
+		end
+		function manager:FrameHidden() self.active = nil end
+		function manager:FrameShown(frame) Focus(frame) end
+		local bags = { IsShown = function() return true end, shownSlots = 4,
+			gamepadFooter = { Refresh = function() end, HideAndDeactivateBindings = function() end } }
+		local loot = { IsShown = function() return lootShown end, acquiredFromItem = case.loots ~= nil }
+		local globals = { SmartNavigation = nav, LootFrame = loot, GamepadMode = { FrameControlsManager = manager },
+			EventRegistry = { RegisterCallback = function(_, event, fn) callbacks[event] = fn end, UnregisterCallback = function() end },
+			hooksecurefunc = function(owner, name, fn)
+				if type(owner) == "string" then return end
+				local first = owner[name]
+				owner[name] = function(...) first(...) fn(...) end
+			end }
+		for name in pairs(globals) do kept[name] = rawget(_G, name) or false end
+		local ns, bag, buttons = bagOfGreens(case, globals)
+		bags.EnumerateValidItems = function() return ipairs(buttons) end
+		rawset(_G, "ContainerFrameCombinedBags", bags)
+		nav.infos[bags], nav.infos[loot] = { last = buttons[2] },
+			{ target = { IsForbidden = function() return false end, GetParent = function() end } }
+		for _, button in ipairs(buttons) do button.GetParent = function() return bags end end
+		client.Fire("PLAYER_LOGIN")
+		ns.options, ns.RefreshMarks = {}, function() end
+		ns.RefreshItems = function() reads = reads + 1 end
+		Focus(bags)
+		if case.normal then ns.ToggleMarks() else ns.MarkTakeover(true) end
+		local function Press()
+			ns.button:GetScript("PreClick")(ns.button, "LeftButton", false)
+		end
+		ns.button.SetAttribute = function(_, key, value) attributes[key] = value end
+		local function Gone(when)
+			if case.gone == when then
+				bag[2] = nil
+				client.Fire("BAG_UPDATE_DELAYED")
+				nextFrame()
+			end
+		end
+		Press()
+		if case.moved then nav:SelectButton(buttons[case.moved]) end
+		if not case.loots then client.Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "guid", 13262) end
+		if not case.other then client.Fire("LOOT_READY", true) end
+		nextFrame()
+		if case.again then
+			Press()
+			assert.is_nil(attributes.type)
+		end
+		Gone("before the window")
+		if not case.windowless then
+			lootShown = not case.other
+			Focus(loot)
+			nextFrame()
+			Gone("in the window")
+		end
+		if case.other then Focus(bags) else client.Fire("LOOT_CLOSED") end
+		if lootShown then
+			lootShown = false
+			Focus(loot.acquiredFromItem and bags or nil)
+			callbacks["LootFrame.Hide"]()
+		end
+		nextFrame()
+		Gone("after the window")
+		for name, value in pairs(kept) do rawset(_G, name, value or nil) end
+		assert.same({}, client.errors)
+		return table.concat(path, " "), hides, reads
+	end
+	for _, case in ipairs({
+		{ "is where the bags come back from a Disenchant's loot, in one move", gone = "after the window", path = "2 L 3" },
+		{ "is one move with the item gone before the loot window opens", gone = "before the window", path = "2 L 3" },
+		{ "is one move with no loot window", windowless = true, gone = "after the window", path = "2 3", hides = 0 },
+		{ "is one move from a clam", loots = { 2, 3 }, gone = "in the window", path = "2 L 3" },
+		{ "is one move from a clam gone before its loot window opens", loots = { 2, 3 }, gone = "before the window", path = "2 L 3" },
+		{ "never comes while a stack has more to open", loots = { 2, 3 }, path = "2 L 2" },
+		{ "never comes with nothing left, and the bags come back on the item", empty = { 1, 3 }, path = "2 L 2" },
+		{ "leaves the bags to come back where the player moved the cursor", moved = 1, path = "2 1 L 1", hides = 0 },
+		-- The cursor rests on the used item until its loot window opens.
+		{ "is one move after a press too many on the used item", again = true, path = "2 L 3" },
+		-- Blizzard's cursor is put away only for the loot window, and only in the takeover.
+		{ "leaves the cursor to another window", other = true, path = "2 L 2", hides = 0 },
+		{ "leaves the cursor alone outside the takeover", normal = true, path = "2 L", hides = 0 },
+	}) do
+		it(case[1], function()
+			local path, hides, reads = cursorPath(case)
+			assert.equals(case.path, path)
+			assert.equals(case.hides or 1, hides)
+			-- The loot window's own cursor moves read every mark again, on a slow frame.
+			if hides > 0 then assert.equals(0, reads) end
+		end)
 	end
 	-- A press the game refused, then a Frostbolt with the bags still open, lit the item up.
 	for _, case in ipairs({ { "lights the item for its own cast", casts = { 13262 }, lit = 1 },
@@ -860,46 +988,36 @@ insulate("next item", function()
 		end)
 	end
 	-- The marks are read again first, or the cursor went to a slot just emptied.
-	for _, case in ipairs({ { "goes on once the item is gone", gone = true, goes = true },
-		{ "goes on after the loot, when its window took the cursor first", loot = true, goes = true } }) do
-		it(case[1], function()
-			local hooks, gone, reread = {}, false, false
-			local ns = load()
-			ns.db, ns.options = {}, {}
-			local kept = {}
-			for name, value in pairs({
-				hooksecurefunc = function(_, name, fn) hooks[name] = fn end,
-				EventRegistry = { RegisterCallback = function() end },
-				SmartNavigation = { SelectButton = function() end, RegisterCallback = function() end, GetCurrentButton = function() end,
-					GetCurrentButtonContext = function() end },
-				C_Container = { GetContainerItemID = function() return 1 end,
-					GetContainerItemInfo = function() return not gone and { itemID = 1, quality = 2 } or nil end },
-			}) do
-				kept[name] = rawget(_G, name) or false
-				rawset(_G, name, value)
-			end
-			client.Fire("PLAYER_LOGIN")
-			ns.MarksOn = function() return true end
-			ns.TargetSlot = function() return 0, 1 end
-			ns.ActionFor = function() return ns.ACTIONS.disenchant end
-			ns.button:GetScript("PreClick")(ns.button, "LeftButton", false)
-			ns.RefreshItems = function() reread = true end
-			hooks.SelectButton()
-			assert.is_false(reread)
-			if case.loot then
-				ns.TakeoverOn, ns.toolkit.IsGamepadUI = function() return true end, function() return true end
-				ns.TargetSlot = function() end
-				client.Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "guid", 13262)
-				client.Fire("LOOT_READY", true)
-				ns.TargetSlot = function() return 0, 1 end
-			end
-			gone = case.gone or false
-			hooks.SelectButton()
-			for name, value in pairs(kept) do rawset(_G, name, value or nil) end
-			assert.same({}, client.errors)
-			assert.equals(case.goes, reread)
-		end)
-	end
+	it("goes on once the item is gone", function()
+		local hooks, gone, reread = {}, false, false
+		local ns = load()
+		ns.db, ns.options = {}, {}
+		local kept = {}
+		for name, value in pairs({
+			hooksecurefunc = function(_, name, fn) hooks[name] = fn end,
+			EventRegistry = { RegisterCallback = function() end },
+			SmartNavigation = { SelectButton = function() end, RegisterCallback = function() end, GetCurrentButton = function() end,
+				GetCurrentButtonContext = function() end },
+			C_Container = { GetContainerItemID = function() return 1 end,
+				GetContainerItemInfo = function() return not gone and { itemID = 1, quality = 2 } or nil end },
+		}) do
+			kept[name] = rawget(_G, name) or false
+			rawset(_G, name, value)
+		end
+		client.Fire("PLAYER_LOGIN")
+		ns.MarksOn = function() return true end
+		ns.TargetSlot = function() return 0, 1 end
+		ns.ActionFor = function() return ns.ACTIONS.disenchant end
+		ns.button:GetScript("PreClick")(ns.button, "LeftButton", false)
+		ns.RefreshItems = function() reread = true end
+		hooks.SelectButton()
+		assert.is_false(reread)
+		gone = true
+		hooks.SelectButton()
+		for name, value in pairs(kept) do rawset(_G, name, value or nil) end
+		assert.same({}, client.errors)
+		assert.is_true(reread)
+	end)
 	-- With Cast on Key Down off, a press begun in a cast and let go after the jump cast on the next item.
 	for _, case in ipairs({ { "acts on release on the item the press began on", from = 1, to = 1, acts = true },
 		{ "does nothing on release on another item", from = 1, to = 2 },

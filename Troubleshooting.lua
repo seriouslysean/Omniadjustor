@@ -42,6 +42,7 @@ table.insert(ns.commands, { action = "status", description = "Show your keys and
 -- question cast light: whether the item being worked on is lit halfway through its cast
 -- question next item: where the cursor went once an item was done, or why it did not go on
 -- question box: whether the game marks a box that is still locked as one that opens
+-- question cursor: how often the cursor moved around one press, to which slot, and what moved it
 -- question focus trace: which code moved the controller's focus, and how long after a loot window closed
 -- Long enough for a press's cast to end, in seconds. The first cast after a press ends the wait.
 local PRESS_WAIT = 10
@@ -139,6 +140,15 @@ local STACK_LINES = 16
 -- By then, in seconds, whatever takes the controller back from the bags has done so.
 local SETTLED = 1
 local lootClosedAt
+-- Called from a hook. The stack starts past this function, the hook and what ran it.
+local function Callers()
+	local callers = {}
+	for file, line in debugstack(4, STACK_LINES, 0):gmatch("([%w_]+)%.lua[^:]*:(%d+)") do
+		callers[#callers + 1] = file .. ":" .. line
+	end
+	return table.concat(callers, "<")
+end
+
 local function Trace(owner, name)
 	hooksecurefunc(owner, name, function(_, value)
 		if not ns.TakeoverOn() then
@@ -147,17 +157,25 @@ local function Trace(owner, name)
 		if type(value) == "table" then
 			value = value.frame and value.frame:GetDebugName()
 		end
-		local callers = {}
-		for file, line in debugstack(3, STACK_LINES, 0):gmatch("([%w_]+)%.lua[^:]*:(%d+)") do
-			callers[#callers + 1] = file .. ":" .. line
-		end
 		ns.module.log.working("focus trace", "call", name, "value", tostring(value),
-			"ms", lootClosedAt and ("%.1f"):format(debugprofilestop() - lootClosedAt), "from", (table.concat(callers, "<")))
+			"ms", lootClosedAt and ("%.1f"):format(debugprofilestop() - lootClosedAt), "from", (Callers()))
 	end)
 end
 
--- Each lockbox and each item the game marks as one that opens, once for each state it is seen in. The tooltip is read here
--- alone, for a box's lock. No action is chosen from it.
+-- In the takeover, one line for each button the cursor is put on. SmartNavigation's Navigate in the callers is the player's
+-- own move. A cursor put away and shown again on its button writes none.
+local cursorOn
+local function TraceCursor()
+	local now = SmartNavigation:GetCurrentButton()
+	if not now or now == cursorOn or not ns.TakeoverOn() then
+		return
+	end
+	cursorOn = now
+	local bag, slot = ns.TargetSlot()
+	ns.module.log.working("cursor", "bag", bag, "slot", slot, "in_bags", bag ~= nil, "from", (Callers()))
+end
+
+-- Each lockbox and each item the game marks as one that opens, once for each state it is seen in.
 local boxes = {}
 local LogBoxes = toolkit:Coalesce(ns.module, function()
 	for bag = 0, NUM_BAG_SLOTS do
@@ -182,6 +200,7 @@ function ns.StartTroubleshooting()
 	if ns.options.testMarks then
 		ns.TestAction = TestAction
 	end
+	hooksecurefunc(SmartNavigation, "SelectButton", TraceCursor)
 	Trace(GamepadMode.FrameControlsManager, "SetUIFocusState")
 	Trace(SmartNavigation, "SetActiveFrame")
 	Trace(SmartNavigation, "HideCursor")
