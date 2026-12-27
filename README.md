@@ -36,4 +36,4 @@ Open an issue on [GitHub](https://github.com/seriouslysean/Omniadjustor/issues) 
 
 `_forever_\WTF\Account\<account>\SavedVariables\Omniadjustor.lua`
 
-Part of [Jig Boltgrip's Toolkit](https://github.com/seriouslysean/JigBoltgripToolkit).
+Omniadjustor is a World of Warcraft Forever addon for disenchanting, unlocking and comprehending items in your bags, part of [Jig Boltgrip's Toolkit](https://github.com/seriouslysean/JigBoltgripToolkit).

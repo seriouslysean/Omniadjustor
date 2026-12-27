@@ -1,19 +1,14 @@
 # Changelog
 
-## Unreleased
-
-First beta.
+## v0.1.0-beta.1 (2026-12-27)
 
 ### Added
 
-- Mark every item in your bags you can disenchant, unlock or read with the marks key
-- Use the right spell or lockbox key on the marked item you have selected with the use key
+- Hold Alt with your bags open to light up items you can disenchant, unlock or comprehend
+- Click a glowing item to use the right skill on it
 - Open clams, crates and unlocked lockboxes with the use key
-- Press the right stick with your bags open on a controller to dim everything Omniadjustor can't act on
-- Pick a glowing item to act on it
-- See what a click or button press does in a glowing item's tooltip while the rest is dimmed
-- See the action's icon on each mark while Blizzard's colorblind mode is on
-- See grey marks on items your skill, your options or the game refuse
-- Choose whether to disenchant epics and item sets, both off
-- Never disenchant legendaries or touch equipment set items
-- Keep a log while you play to attach to a bug report
+- Skip legendaries and your equipment sets
+- Choose whether to disenchant epics and item sets. Both are off until you check them
+- Show the skill's icon on each item in Blizzard's colorblind mode
+- On a controller, press the right stick with your bags open, then pick an item
+- Keep one character's options its own, with Character Specific Settings in Options
