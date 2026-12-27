@@ -40,6 +40,8 @@ local function boxAPI(case, items)
 	end })
 	items.IsItemDataCachedByID = function() return not case.unloaded end
 	items.GetItemInfo = items.GetItemInfo or function() end
+	items.GetItemGUID = items.GetItemGUID or function(slot) return "item" .. slot end
+	rawset(_G, "ItemLocation", { CreateFromBagAndSlot = function(_, _, slot) return slot end })
 	rawset(_G, "C_Item", items)
 	return { itemID = case.item, hasLoot = true, isLocked = false }
 end
@@ -377,6 +379,46 @@ insulate("Open", function()
 			assert.equals(picks, attributes.spell)
 			assert.equals(picks and BOX_BAG, attributes["target-bag"])
 			assert.equals(picks and BOX_SLOT, attributes["target-slot"])
+		end)
+	end
+end)
+
+-- Each read of a lock builds the item's tooltip, 0.8 ms on the Deck. Six clams made each bag change a slow frame.
+-- One item after another in one slot. Each read says which item is there and whether it is locked.
+insulate("the lock on an item with loot", function()
+	local CLAM, BOX, PICK_LOCK = 5523, 4636, 1804
+	for _, case in ipairs({
+		{ "is read once on an item that opens", item = CLAM, reads = { { "a" }, { "a" }, { "a" } }, tooltips = 1,
+			actions = { "open", "open", "open" } },
+		{ "is read on the next item in the slot", item = CLAM, reads = { { "a" }, { "b", locked = true } }, tooltips = 2,
+			actions = { "open", "none" } },
+		{ "is read again while it holds", item = CLAM, reads = { { "a", locked = true }, { "a" } }, tooltips = 2,
+			actions = { "none", "open" } },
+		-- Just after login a box could show no lock yet.
+		{ "is read each time on a lockbox", item = BOX, reads = { { "a" }, { "a", locked = true } }, tooltips = 2,
+			actions = { "open", "pickLock" } },
+	}) do
+		it(case[1], function()
+			local ns, box, tooltips, found = load(), { item = case.item }, 0, {}
+			local info = boxAPI(box, { GetItemCount = function() return 0 end, GetItemGUID = function() return box.guid end })
+			local tooltip = C_TooltipInfo.GetBagItem
+			for name, value in pairs({
+				C_TooltipInfo = { GetBagItem = function(bag, slot)
+					tooltips = tooltips + 1
+					return tooltip(bag, slot)
+				end },
+				C_Container = { GetContainerItemID = function() return case.item end, GetContainerItemInfo = function() return info end,
+					GetContainerItemEquipmentSetInfo = function() return false end },
+				C_SpellBook = { IsSpellKnown = function(spellID) return spellID == PICK_LOCK end },
+				C_SkillInfo = { GetSkillLineInfoByID = function() return { rank = 300, modifier = 0 } end },
+			}) do rawset(_G, name, value) end
+			for _, read in ipairs(case.reads) do
+				box.guid, box.opened = read[1], not read.locked
+				local action = ns.ActionFor(BOX_BAG, BOX_SLOT)
+				found[#found + 1] = action and action.key or "none"
+			end
+			assert.same(case.actions, found)
+			assert.equals(case.tooltips, tooltips)
 		end)
 	end
 end)
@@ -751,7 +793,8 @@ insulate("next item", function()
 				GetContainerItemEquipmentSetInfo = function() return false end,
 				GetContainerItemQuestInfo = function() return {} end },
 			C_TooltipInfo = { GetBagItem = function() return { lines = {} } end },
-			C_Item = { IsItemDataCachedByID = function() return true end,
+			ItemLocation = { CreateFromBagAndSlot = function(_, _, slot) return slot end },
+			C_Item = { IsItemDataCachedByID = function() return true end, GetItemGUID = function(slot) return "item" .. slot end,
 				GetItemInfoInstant = function() return 1, nil, nil, nil, nil, 2 end,
 				GetItemInfo = function() return "name", "link", 2, 20, 1, "", "", 1, "", 1, 1, 2, 7, 1, 0, nil, false, "" end },
 			C_SpellBook = { IsSpellKnown = function(id) return id == 13262 end },

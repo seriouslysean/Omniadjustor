@@ -65,7 +65,7 @@ local castSpell
 -- Per button, the item a press that acts on release began on, or false for none. The item itself, since another can come
 -- into its slot while the key is held.
 local began = {}
-local function ItemAt(bag, slot)
+function ns.ItemAt(bag, slot)
 	return C_Item.GetItemGUID(ItemLocation:CreateFromBagAndSlot(bag, slot))
 end
 
@@ -103,9 +103,9 @@ local function Prepare(self, bag, slot, down, via)
 	local acts = down == SecureActionButton_ShouldUseOnKeyDown(self)
 	-- A press that acts on release acts only on the item it began on. The cursor can go on to the next item in between.
 	if down and not acts then
-		began[self] = action and ItemAt(bag, slot) or false
+		began[self] = action and ns.ItemAt(bag, slot) or false
 	elseif acts and not down then
-		if action and began[self] ~= nil and began[self] ~= ItemAt(bag, slot) then
+		if action and began[self] ~= nil and began[self] ~= ns.ItemAt(bag, slot) then
 			action, reason = nil, "the press began on another item"
 		end
 		began[self] = nil

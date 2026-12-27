@@ -142,11 +142,20 @@ end
 -- Items refused only because their data had not loaded. Asking loads it, and Marks.lua reads the marks again as it comes.
 ns.awaited = {}
 
+-- Items read once with no lock on them, by the item itself. An open item never locks again, and each read builds its tooltip,
+-- 0.8 ms on the Deck (docs/design.md, "Marks"). A lockbox is read each time, so a read that came before its lock had loaded
+-- hides nothing for good.
+local unlocked = {}
+
 -- Whether a box is still locked, or nil while the game has not loaded it. The game marks a locked box as one with loot, as it
 -- does an open one (docs/design.md, "Items"). Only the tooltip's line tells them apart, the game's own word in the player's
 -- language (LOCKED).
 function ns.StillLocked(bag, slot)
-	local tooltip = C_Item.IsItemDataCachedByID(C_Container.GetContainerItemID(bag, slot)) and C_TooltipInfo.GetBagItem(bag, slot)
+	local itemID, item = C_Container.GetContainerItemID(bag, slot), ns.ItemAt(bag, slot)
+	if unlocked[item] then
+		return false
+	end
+	local tooltip = C_Item.IsItemDataCachedByID(itemID) and C_TooltipInfo.GetBagItem(bag, slot)
 	if not tooltip then
 		return nil
 	end
@@ -155,6 +164,7 @@ function ns.StillLocked(bag, slot)
 			return true
 		end
 	end
+	unlocked[item] = not ns.LOCKBOXES[itemID] or nil
 	return false
 end
 
