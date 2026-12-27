@@ -1,6 +1,6 @@
 # Omniadjustor
 
-A WoW Forever addon: profession and class spells on bag items (Disenchant, Pick Lock and keys, Comprehend Scroll), made for WoW's controller mode first. A marks key shows every item the use key can act on; the use key acts on the selected or hovered item. A module of Jig Boltgrip's Toolkit.
+A WoW Forever addon: profession and class spells on bag items (Disenchant, Pick Lock and keys, Comprehend Scroll), and opening what the game marks as openable, made for WoW's controller mode first. A marks key shows every item the use key can act on; the use key acts on the selected or hovered item. A module of Jig Boltgrip's Toolkit.
 
 Client: WoW Forever 1.60.1 (Interface 16001). Blizzard's UI source for this client: [Gethe/wow-ui-source, `forever` branch](https://github.com/Gethe/wow-ui-source/tree/forever).
 
