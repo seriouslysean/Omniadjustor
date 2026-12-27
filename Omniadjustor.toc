@@ -1,17 +1,23 @@
 ## Interface: 16001
 ## Title: Omniadjustor
-## Notes: Disenchant, pick locks and read scrolls from your bags with one key.
+## Notes: Taking too long when applying your skills? Omniadjustor picks the right one for the job, so you can get back to your adventure.
 ## Category: Jig Boltgrip's Toolkit
 ## Author: Jig Boltgrip
 ## Version: @project-version@
 ## X-License: GPL-3.0
 ## X-Website: https://github.com/seriouslysean/Omniadjustor
+## X-Curse-Project-ID: 1893316
 ## SavedVariables: OmniadjustorDB
-## IconTexture: Interface\Icons\Trade_Engineering
+## SavedVariablesPerCharacter: OmniadjustorCharDB
+## IconTexture: Interface\AddOns\Omniadjustor\Art\Icon
+## AddonCompartmentFunc: JigBoltgripToolkit_OnAddonCompartmentClick
+## AddonCompartmentFuncOnEnter: JigBoltgripToolkit_OnAddonCompartmentEnter
+## AddonCompartmentFuncOnLeave: JigBoltgripToolkit_OnAddonCompartmentLeave
 
 Libs\LibStub\LibStub.lua
 Libs\AceLocale-3.0\AceLocale-3.0.lua
 Libs\JigBoltgripToolkit\JigBoltgripToolkit.lua
+Libs\JigBoltgripToolkit\Work.lua
 Locales\enUS.lua
 
 Core.lua
@@ -20,4 +26,6 @@ Data\Seed.lua
 Actions.lua
 Marks.lua
 Settings.lua
+#@debug@
 Troubleshooting.lua
+#@end-debug@

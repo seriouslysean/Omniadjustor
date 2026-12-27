@@ -1,26 +1,48 @@
 -- Offline specs: the addon's real files on the kit's stand-in client. Each case names the bug it guards.
 -- busted's own names are kept before this file switches to the client's real globals, which the addon
 -- files read and busted's private spec environment would hide.
-local describe, it, assert = describe, it, assert
+local insulate, it, assert = insulate, it, assert
 setfenv(1, getfenv(0))
 local client = dofile("Libs/JigBoltgripToolkit/tests/stubs.lua")
 
 local ADDON = "Omniadjustor"
+rawset(_G, "SpellIsTargeting", function() return false end)
+rawset(_G, "SecureActionButton_ShouldUseOnKeyDown", function() return false end)
+local makeFrame = CreateFrame
+rawset(_G, "CreateFrame", function(...)
+	local frame = makeFrame(...)
+	frame.GetEffectiveScale = function() return 1 end
+	return frame
+end)
+local cvars = C_CVar
+rawset(cvars, "GetCVarBool", function() return false end)
+rawset(_G, "C_CVar", cvars)
+rawset(_G, "NUM_TOTAL_BAG_FRAMES", 5)
+rawset(_G, "KEYRING_CONTAINER", -2)
+rawset(_G, "GamepadBagBar", { GetBagButton = function() end })
 
 local function load()
 	client.ClearFrames()
 	local ns = {}
-	client.unset[ADDON .. "DB"] = true
+	client.unset[ADDON .. "DB"], client.unset[ADDON .. "CharDB"] = true, true
 	for line in io.lines(ADDON .. ".toc") do
-		if line ~= "" and not line:find("^##") then
+		if line ~= "" and not line:find("^#") then
 			assert(loadfile((line:gsub("\\", "/"))))(ADDON, ns)
 		end
 	end
-	client.unset[ADDON .. "DB"] = nil
+	client.unset[ADDON .. "DB"], client.unset[ADDON .. "CharDB"] = nil, nil
 	return ns
 end
 
--- The secure button as the client keeps it: attributes are recorded, scripts read back.
+-- Runs what the kit left for the next frame (Work.lua, Coalesce), with timers that end at once.
+rawset(_G, "C_Timer", { After = function(_, fn) fn() end, NewTicker = function() return {} end })
+local function nextFrame()
+	for _, frame in ipairs(client.frames) do
+		if frame.scripts.OnUpdate then frame.scripts.OnUpdate(frame, 0) end
+	end
+end
+
+-- The secure button as the client keeps it. Attributes are recorded, scripts read back.
 local function press(ns, marksOn)
 	local attributes = {}
 	ns.button.SetAttribute = function(_, key, value) attributes[key] = value end
@@ -32,8 +54,8 @@ local function press(ns, marksOn)
 	return attributes
 end
 
-describe("use key", function()
-	-- A stray right stick press with the bags open started Disenchant on an unmarked item.
+insulate("use key", function()
+	-- A stray use key press with the bags open started Disenchant on an unmarked item.
 	it("does nothing while the marks are off", function()
 		local attributes = press(load(), false)
 		assert.is_nil(attributes.type)
@@ -45,32 +67,987 @@ describe("use key", function()
 		assert.equals("spell", attributes.type)
 		assert.equals(ns.ACTIONS.disenchant.value, attributes.spell)
 	end)
+	-- A sharpening stone waited for a weapon, and the press on it set up Disenchant.
+	-- Refused with no cancel, our own spell left waiting would leave every later press dead.
+	it("cancels a spell that waits for its target, and casts nothing", function()
+		rawset(_G, "SpellIsTargeting", function() return true end)
+		local waiting, off = press(load(), true), press(load(), false)
+		rawset(_G, "SpellIsTargeting", function() return false end)
+		assert.same({ type = "stop" }, waiting)
+		assert.same({}, off)
+	end)
+	-- A target left behind would be acted on by the next press, and the client blocks a change in a fight.
+	it("clears itself after a press, and sets nothing in a fight", function()
+		local ns = load()
+		local attributes = press(ns, true)
+		ns.button:GetScript("PostClick")(ns.button)
+		assert.same({}, attributes)
+		local writes = 0
+		ns.button.SetAttribute = function() writes = writes + 1 end
+		rawset(_G, "InCombatLockdown", function() return true end)
+		ns.button:GetScript("PreClick")(ns.button)
+		ns.button:GetScript("PostClick")(ns.button)
+		rawset(_G, "InCombatLockdown", function() return false end)
+		assert.equals(0, writes)
+	end)
+	-- The down and the up of one key press each wrote a line. Only the half that acts writes one.
+	it("logs one line a press", function()
+		rawset(_G, "InCombatLockdown", function() return false end)
+		for _, onDown in ipairs({ true, false }) do
+			local ns = load()
+			local half, logged = nil, {}
+			ns.module.log = { beta = function(event) if event == "press" then logged[#logged + 1] = half end end }
+			rawset(_G, "SecureActionButton_ShouldUseOnKeyDown", function() return onDown end)
+			ns.TargetSlot = function() return 0, 1 end
+			for _, down in ipairs({ true, false }) do
+				half = down
+				ns.button:GetScript("PreClick")(ns.button, "LeftButton", down)
+			end
+			assert.same({ onDown }, logged)
+		end
+		rawset(_G, "SecureActionButton_ShouldUseOnKeyDown", function() return false end)
+	end)
+	-- 281 of 404 log lines on one run were casts and errors no press of ours caused. A player's build has none of this.
+	it("logs only the cast and the errors that follow a press", function()
+		local ns = load()
+		if not ns.workingEvents then return end
+		local logged, now = {}, 100
+		ns.module.log = { beta = function() end, working = function(event) logged[#logged + 1] = event end }
+		rawset(_G, "GetTime", function() return now end)
+		local function both()
+			ns.workingEvents.UI_ERROR_MESSAGE(1, "")
+			ns.workingEvents.UNIT_SPELLCAST_SUCCEEDED("player", nil, 1)
+		end
+		both()
+		press(ns, false)
+		both()
+		assert.same({}, logged)
+		rawset(_G, "SecureActionButton_ShouldUseOnKeyDown", function() return nil end)
+		press(ns, true)
+		ns.workingEvents.UNIT_SPELLCAST_SUCCEEDED("party1", nil, 1)
+		both()
+		both()
+		assert.same({ "game error", "spell cast" }, logged)
+		press(ns, true)
+		now = now + 11
+		both()
+		rawset(_G, "SecureActionButton_ShouldUseOnKeyDown", function() return false end)
+		assert.equals(2, #logged)
+	end)
+	-- Test Marks paints stand-ins on items no spell is for. A cast from one would act on the wrong item.
+	it("casts nothing for a Test Marks stand-in", function()
+		local ns = load()
+		local attributes = {}
+		ns.button.SetAttribute = function(_, key, value) attributes[key] = value end
+		ns.MarksOn = function() return true end
+		ns.TargetSlot = function() return 0, 1 end
+		ns.ActionFor = function() return { key = "test_disenchant", test = true, type = "spell", value = 13262 } end
+		rawset(_G, "InCombatLockdown", function() return false end)
+		ns.button:GetScript("PreClick")(ns.button)
+		assert.is_nil(attributes.type)
+		assert.is_nil(attributes.spell)
+	end)
 end)
 
-describe("stick keys", function()
-	local ACT, MARKS = "CLICK OmniadjustorButton:LeftButton", "CLICK OmniadjustorMarksButton:LeftButton"
-	local cases = {
-		{ name = "borrow both stick presses with no keys of the player's own", bound = {},
-			want = { PADRSTICK = "OmniadjustorButton", PADLSTICK = "OmniadjustorMarksButton" } },
-		-- A stick bound to one command was taken for the other, which had no key.
-		{ name = "leave the right stick to the marks when the player bound it to them", bound = { PADRSTICK = MARKS }, want = {} },
-		{ name = "leave the left stick to the use key when the player bound it to it", bound = { PADLSTICK = ACT }, want = {} },
-	}
-	for _, case in ipairs(cases) do
-		it(case.name, function()
-			local ns = load()
-			local taken = {}
-			ns.toolkit.IsGamepadUI = function() return true end
-			ns.BagsOpen = function() return true end
-			ns.db = ns.db or {}
-			rawset(_G, "InCombatLockdown", function() return false end)
-			rawset(_G, "GetBindingKey", function(action)
-				for key, bound in pairs(case.bound) do if bound == action then return key end end
-			end)
-			rawset(_G, "GetBindingAction", function(key) return case.bound[key] or "" end)
-			rawset(_G, "SetOverrideBindingClick", function(_, _, key, button) taken[key] = button end)
-			ns.ApplyBindings()
-			assert.are.same(case.want, taken)
+-- The real ActionFor on one weapon in bag 0 slot 1 (a green of item level 20 unless the case says otherwise), on a
+-- character that knows Disenchant.
+local function disenchantPress(case)
+	-- The client's number for epic, the one bag slots report.
+	rawset(Enum, "ItemQuality", { Epic = 4 })
+	rawset(_G, "ITEM_QUALITY_COLORS", { [4] = { color = {} } })
+	local ns = load()
+	ns.options = { allowEpics = case.allowEpics or false, allowItemSets = case.allowItemSets or false }
+	rawset(_G, "C_Container", {
+		GetContainerItemID = function() return case.id or 1 end,
+		GetContainerItemInfo = function() return { itemID = case.id or 1, quality = case.quality or 2 } end,
+		GetContainerItemEquipmentSetInfo = function() return case.equipmentSet or false end,
+		GetContainerItemQuestInfo = function() return { isQuestItem = case.quest or false, questID = case.questID, isActive = false } end,
+	})
+	rawset(_G, "C_Item", {
+		GetItemInfoInstant = function() return 1, nil, nil, nil, nil, 2 end,
+		-- The client's return order. The item level is the 4th value, the item set the 16th.
+		GetItemInfo = function()
+			if case.unloaded then return nil end
+			return "name", "link", case.quality or 2, case.level or 20, 1, "", "", 1, "", 1, 1, 2, 7, 1, 0, case.set, false, ""
+		end,
+	})
+	local learned = not case.learnsLate
+	rawset(_G, "C_SpellBook", { IsSpellKnown = function(spellID) return learned and spellID == ns.ACTIONS.disenchant.value end })
+	-- The marks read the player before the press does.
+	ns.ActionFor(0, 1)
+	learned = true
+	local attributes = {}
+	ns.button.SetAttribute = function(_, key, value) attributes[key] = value end
+	ns.MarksOn = function() return true end
+	ns.TargetSlot = function() return 0, 1 end
+	rawset(_G, "InCombatLockdown", function() return false end)
+	ns.button:GetScript("PreClick")(ns.button)
+	return attributes.spell
+end
+
+-- The real ActionFor on a Golden Skeleton Key's lock (skill 125) for a character with no Pick Lock.
+local function keyPress(case)
+	local ns = load()
+	rawset(_G, "C_Container", {
+		GetContainerItemID = function() return 4636 end,
+		GetContainerItemInfo = function() return { itemID = 4636 } end,
+		GetContainerItemEquipmentSetInfo = function() return false end,
+	})
+	rawset(_G, "C_Item", { GetItemCount = function(itemID) return case.keys[itemID] and 1 or 0 end })
+	rawset(_G, "C_SpellBook", { IsSpellKnown = function() return false end })
+	rawset(_G, "C_SkillInfo", { GetSkillLineInfoByID = function(skillLine)
+		return skillLine == 164 and { rank = case.blacksmithing, modifier = 0 } or nil
+	end })
+	rawset(_G, "UnitLevel", function() return case.level or 60 end)
+	rawset(_G, "UnitClassBase", function() return "", case.class or 4 end)
+	-- The client's bit library, which plain Lua 5.1 lacks.
+	rawset(_G, "bit", {
+		lshift = function(value, by) return value * 2 ^ by end,
+		band = function(mask, flag) return math.floor(mask / flag) % 2 == 1 and flag or 0 end,
+	})
+	local attributes = {}
+	ns.button.SetAttribute = function(_, key, value) attributes[key] = value end
+	ns.MarksOn = function() return true end
+	ns.TargetSlot = function() return 0, 1 end
+	rawset(_G, "InCombatLockdown", function() return false end)
+	ns.button:GetScript("PreClick")(ns.button)
+	return attributes.item
+end
+
+-- A key the player can't use was offered, and chosen over one they could.
+insulate("keys", function()
+	local GOLDEN, TRUESILVER, ARCANITE, SCROLL = 15870, 15871, 15872, 277492
+	for _, case in ipairs({
+		{ "uses a key at its skill rank", keys = { [GOLDEN] = true }, blacksmithing = 125, item = "item:15870" },
+		{ "refuses a key below its skill rank", keys = { [GOLDEN] = true }, blacksmithing = 124 },
+		{ "refuses a key below its level", keys = { [SCROLL] = true }, level = 24, class = 8 },
+		{ "uses a key at its level and class", keys = { [SCROLL] = true }, level = 25, class = 8, item = "item:277492" },
+		{ "refuses a key for another class", keys = { [SCROLL] = true }, class = 4 },
+		{ "skips an unusable key for a usable one that opens more", keys = { [SCROLL] = true, [TRUESILVER] = true },
+			blacksmithing = 175, class = 4, item = "item:15871" },
+		{ "keeps the better of two usable keys", keys = { [TRUESILVER] = true, [ARCANITE] = true }, blacksmithing = 250,
+			item = "item:15871" },
+	}) do
+		it(case[1], function()
+			assert.equals(case.item, keyPress(case))
 		end)
 	end
+end)
+
+-- The real ActionFor on a lockbox (skill 125) or scroll (rank 50) for a character that knows the case's spell.
+local function skillAction(case)
+	local ns = load()
+	rawset(_G, "C_Container", {
+		GetContainerItemID = function() return case.item end,
+		GetContainerItemInfo = function() return { itemID = case.item } end,
+		GetContainerItemEquipmentSetInfo = function() return false end,
+	})
+	rawset(_G, "C_Item", { GetItemCount = function(itemID) return itemID == case.key and 1 or 0 end })
+	rawset(_G, "C_SpellBook", { IsSpellKnown = function(spellID) return spellID == case.knows end })
+	rawset(_G, "C_SkillInfo", { GetSkillLineInfoByID = function(skillLine)
+		return skillLine == case.skill and { rank = case.rank, modifier = 0 }
+			or skillLine == 164 and { rank = 300, modifier = 0 } or nil
+	end })
+	local action = ns.ActionFor(0, 1)
+	return action and action.key
+end
+
+-- An item above the player's skill had no mark, and a greyed one must not hide a key that opens it.
+insulate("skill too low", function()
+	local PICK_LOCK, COMPREHEND, BOX, SCROLL = 1804, 1296017, 4636, 213543
+	for _, case in ipairs({
+		{ "greys a lockbox", item = BOX, knows = PICK_LOCK, skill = 633, rank = 124, action = "greyed" },
+		{ "picks a lockbox at its skill", item = BOX, knows = PICK_LOCK, skill = 633, rank = 125, action = "pickLock" },
+		{ "uses a key before greying a lockbox", item = BOX, knows = PICK_LOCK, skill = 633, rank = 124, key = 15870, action = "key" },
+		{ "leaves a lockbox unmarked without Pick Lock", item = BOX },
+		{ "greys a scroll", item = SCROLL, knows = COMPREHEND, skill = 3012, rank = 49, action = "greyed" },
+		{ "comprehends a scroll at its rank", item = SCROLL, knows = COMPREHEND, skill = 3012, rank = 50, action = "comprehend" },
+		{ "leaves a scroll unmarked without Comprehend Scroll", item = SCROLL },
+	}) do
+		it(case[1], function()
+			assert.equals(case.action, skillAction(case))
+		end)
+	end
+end)
+
+-- Disenchanting can't be undone. A refused item is never cast on.
+insulate("Disenchant", function()
+	for _, case in ipairs({
+		{ "casts on a weapon in the game's item levels", spell = 13262 },
+		-- Fails if a press answers from the spells the last marks pass read.
+		{ "reads the player again at each press", learnsLate = true, spell = 13262 },
+		{ "refuses a weapon below the lowest item level", level = 4 },
+		{ "refuses a weapon above the highest item level", level = 100 },
+		-- The game refuses these, one alone in the seed and one inside a run.
+		{ "refuses an item the game never disenchants", id = 268484 },
+		{ "refuses an item inside a run of them", id = 11288 },
+		{ "casts on the item after a run of them", id = 11290, spell = 13262 },
+		{ "refuses a quest item", quest = true },
+		{ "refuses an item that starts a quest", questID = 7810 },
+		{ "refuses an item whose data has not loaded", unloaded = true },
+		{ "refuses an equipment set item with both options on", equipmentSet = true, allowEpics = true, allowItemSets = true },
+		{ "refuses a legendary with both options on", quality = 5, level = 60, allowEpics = true, allowItemSets = true },
+		{ "refuses an epic while Disenchant Epics is off", quality = 4, level = 60 },
+		{ "casts on an epic while Disenchant Epics is on", quality = 4, level = 60, allowEpics = true, spell = 13262 },
+		{ "refuses an item set piece while Disenchant Item Sets is off", set = 162 },
+		{ "casts on an item set piece while Disenchant Item Sets is on", set = 162, allowItemSets = true, spell = 13262 },
+		{ "refuses an epic item set piece with only Disenchant Epics on", quality = 4, level = 60, set = 162, allowEpics = true },
+		{ "refuses an epic item set piece with only Disenchant Item Sets on", quality = 4, level = 60, set = 162, allowItemSets = true },
+	}) do
+		it(case[1], function()
+			assert.equals(case.spell, disenchantPress(case))
+		end)
+	end
+end)
+
+-- A binding change runs Blizzard's UPDATE_BINDINGS handlers inside the code that made it. The pad keys are asked of the
+-- owner frame's state, whose snippet makes the call.
+insulate("pad keys", function()
+	local ITEM, BAG = "ButtonContext_ContainerFrameItemButton", "ButtonContext_OpenBagDropdownSettings"
+	-- Runs the module with the cursor on context, then one footer refresh. Returns the state and the keys the refresh
+	-- bound again, each as key = button and mouse button, from the frame's real snippet.
+	local function run(case)
+		local real, state, called, kept = CreateFrame, {}, {}, {}
+		local retaken
+		rawset(_G, "CreateFrame", function(kind, name, parent, template, ...)
+			local frame = real(kind, name, parent, template, ...)
+			if template == "SecureHandlerStateTemplate" then
+				frame.SetAttribute = function(_, key, value) state[key] = value end
+				frame.Execute = function()
+					retaken = {}
+					local self = { GetAttribute = function(_, key) return state[key] end,
+						SetBindingClick = function(_, _, key, button, mouseButton)
+							retaken[key] = button .. " " .. (mouseButton or "LeftButton")
+						end }
+					-- The client runs a snippet with self as the frame.
+					assert(loadstring("local self = ...\n" .. state._retake))(self)
+				end
+			end
+			return frame
+		end)
+		local ns = load()
+		rawset(_G, "CreateFrame", real)
+		ns.db, ns.options = {}, {}
+		ns.BagsOpen = function() return not case.closed end
+		ns.TakeoverOn = function() return case.takeover or false end
+		local footer = { Refresh = function() end }
+		-- The cursor's button, the bag frame's portrait or another, by its parent.
+		local frame = {}
+		local current = { IsForbidden = function() return false end, GetParent = function() return frame end }
+		if case.portrait then frame.PortraitButton = current end
+		for name, value in pairs({
+			SetOverrideBindingClick = function() called[#called + 1] = "SetOverrideBindingClick" end,
+			ClearOverrideBindings = function() called[#called + 1] = "ClearOverrideBindings" end,
+			InputUtil = { IsGamepadUIEnabled = function() return true end },
+			InCombatLockdown = function() return false end,
+			SmartNavigation = { SelectButton = function() end, RegisterCallback = function() end,
+				GetCurrentButtonContext = function() return case.context end,
+				GetCurrentButton = function() return current end },
+			ContainerFrameCombinedBags = { gamepadFooter = footer, IsShown = function() return not case.closed end },
+			-- The client's hook on a method. The method first, then the hook. A global function's hook is not modeled.
+			hooksecurefunc = function(target, method, hook)
+				if type(target) == "string" then
+					return
+				end
+				local first = target[method]
+				target[method] = function(...) first(...) hook(...) end
+			end,
+		}) do
+			kept[name] = rawget(_G, name) or false
+			rawset(_G, name, value)
+		end
+		client.Fire("PLAYER_LOGIN")
+		if case.vendor then client.Fire("MERCHANT_SHOW") end
+		SmartNavigation:SelectButton()
+		retaken = nil
+		footer:Refresh()
+		for name, value in pairs(kept) do rawset(_G, name, value or nil) end
+		assert.same({}, client.errors)
+		-- Fails if addon code calls a binding function itself.
+		assert.same({}, called)
+		return state["state-pad"], retaken
+	end
+	for _, case in ipairs({
+		{ "give the right stick to the takeover on a bag item", context = ITEM, pad = "bags" },
+		{ "add A while the takeover lasts", context = ITEM, takeover = true, pad = "takeover" },
+		{ "are let go as the bags close", context = ITEM, closed = true, pad = "none" },
+		-- X on a dimmed bag button collapsed the bag during the takeover.
+		{ "take every face button on a bag button in the takeover", context = BAG, takeover = true, pad = "takeover" },
+		{ "leave a bag button to Blizzard outside the takeover", context = BAG, pad = "bags" },
+		-- Y on the portrait opens Blizzard's cleanup and bag settings.
+		{ "leave the bag frame's portrait to Blizzard in the takeover", context = BAG, portrait = true, takeover = true,
+			pad = "bags" },
+		-- Another window beside the bags may bind the right stick press itself.
+		{ "leave both to Blizzard outside the bags", context = nil, takeover = true, pad = "none" },
+		-- A vendor's bags belong to the module that sells.
+		{ "leave every key to Blizzard while a vendor is open", context = ITEM, vendor = true, pad = "none" },
+	}) do
+		it(case[1], function()
+			assert.equals(case.pad, (run(case)))
+		end)
+	end
+	-- The footer bound A back to pick-up after each bag update, so A picked up the next item after a Disenchant.
+	it("are taken back after the bags' footer binds its own", function()
+		local _, retaken = run({ context = ITEM, takeover = true })
+		assert.same({ [GAMEPAD_STICK_RIGHT_PRESS] = "OmniadjustorMarksButton Takeover",
+			[GAMEPAD_FACE_BOTTOM] = "OmniadjustorButton LeftButton",
+			[GAMEPAD_FACE_LEFT] = "OmniadjustorMarksButton Blocked",
+			[GAMEPAD_FACE_TOP] = "OmniadjustorMarksButton Blocked" }, retaken)
+	end)
+end)
+
+-- The marks binding clicked a button that no longer existed, so the marks key did nothing on any device.
+insulate("marks key", function()
+	it("clicks a button that toggles the marks", function()
+		local real, named = CreateFrame, {}
+		rawset(_G, "CreateFrame", function(kind, name, ...)
+			local frame = real(kind, name, ...)
+			if name then named[name] = frame end
+			return frame
+		end)
+		local ns = load()
+		rawset(_G, "CreateFrame", real)
+		local toggled = 0
+		ns.ToggleMarks = function() toggled = toggled + 1 end
+		-- The stand-in client keeps no globals for named frames, so the name the binding clicks is looked up here.
+		local marks = named[ns.MARKS_BUTTON_NAME]
+		assert.is_truthy(marks)
+		marks:GetScript("OnClick")(marks, "LeftButton", true)
+		assert.equals(1, toggled)
+	end)
+	-- X and Y click the same button in the takeover, and must do nothing.
+	it("does nothing for the takeover's blocked keys", function()
+		local real, named = CreateFrame, {}
+		rawset(_G, "CreateFrame", function(kind, name, ...)
+			local frame = real(kind, name, ...)
+			if name then named[name] = frame end
+			return frame
+		end)
+		local ns = load()
+		rawset(_G, "CreateFrame", real)
+		local toggled = 0
+		ns.ToggleMarks = function() toggled = toggled + 1 end
+		local marks = named[ns.MARKS_BUTTON_NAME]
+		marks:GetScript("OnClick")(marks, "Blocked", true)
+		assert.equals(0, toggled)
+		assert.is_false(ns.TakeoverOn())
+	end)
+end)
+
+-- Blizzard's IsAnyBagOpen builds its bag frame list on first use. Built first from addon code at login, the list was
+-- tainted and the gamepad UI's next press was blocked.
+insulate("login", function()
+	it("never asks Blizzard's bag functions whether a bag is open", function()
+		local ns, asked, kept = load(), {}, {}
+		ns.db, ns.options = {}, {}
+		for name, value in pairs({
+			IsAnyBagOpen = function() asked[#asked + 1] = "IsAnyBagOpen" end,
+			IsBagOpen = function() asked[#asked + 1] = "IsBagOpen" end,
+			ContainerFrameUtil_EnumerateContainerFrames = function() asked[#asked + 1] = "Enumerate" return ipairs({}) end,
+			ContainerFrameCombinedBags = { IsShown = function() return false end },
+			ContainerFrameContainer = { ContainerFrames = { { IsShown = function() return false end } } },
+			InputUtil = { IsGamepadUIEnabled = function() return true end },
+			InCombatLockdown = function() return false end,
+		}) do
+			kept[name] = rawget(_G, name) or false
+			rawset(_G, name, value)
+		end
+		client.Fire("PLAYER_LOGIN")
+		client.Fire("INPUT_DEVICE_INTERFACE_TRANSITION")
+		for name, value in pairs(kept) do rawset(_G, name, value or nil) end
+		-- An error would end the login path before it reached the bag code.
+		assert.same({}, client.errors)
+		-- Fails if the login path calls one of Blizzard's bag queries.
+		assert.same({}, asked)
+	end)
+end)
+
+-- The takeover. With the bags open, keyboard and mouse enter it by holding Alt (or, with Press to Toggle, by pressing
+-- Ctrl and Alt together), and a left click on a valid item acts on it.
+local function item(slot)
+	return { buttonContext = "ButtonContext_ContainerFrameItemButton", IsForbidden = function() return false end,
+		IsVisible = function() return true end, GetBagID = function() return 0 end, GetID = function() return slot end,
+		GetFrameStrata = function() return "MEDIUM" end, GetFrameLevel = function() return 1 end,
+		GetSize = function() return 37, 37 end, GetEffectiveScale = function() return 1 end,
+		BagIndicator = { SetAlpha = function(self, alpha) self.alpha = alpha end } }
+end
+
+local function takeoverCase(case)
+	local ns = load()
+	ns.options, ns.db = { takeoverToggle = case.toggle or false }, {}
+	local attributes, shown = {}, false
+	ns.clicker.SetAttribute = function(_, key, value) attributes[key] = value end
+	ns.clicker.Show = function() shown = true end
+	ns.clicker.Hide = function() shown = false end
+	ns.clicker.IsShown = function() return shown end
+	ns.RefreshMarks = function() end
+	local hovered = item(3)
+	rawset(_G, "ContainerFrameCombinedBags", { IsShown = function() return case.bagsOpen ~= false end,
+		EnumerateValidItems = function() return ipairs({ item(1), hovered }) end })
+	rawset(_G, "ContainerFrameContainer", { ContainerFrames = {} })
+	ns.toolkit.IsGamepadUI = function() return case.gamepad or false end
+	-- Slot 3 is the hovered item. Slot 1 is another item in the same bag, with case.other's action.
+	ns.ActionFor = function(_, slot) if slot == 3 then return case.action end return case.other end
+	rawset(_G, "InCombatLockdown", function() return case.combat or false end)
+	local alt, ctrl = false, false
+	rawset(_G, "IsAltKeyDown", function() return alt end)
+	rawset(_G, "IsControlKeyDown", function() return ctrl end)
+	ns.hovered = hovered
+	-- Through the real event, as the client sends it. One key per event, with 1 down or 0 up.
+	local function keys(a, c)
+		if a ~= alt then
+			alt = a
+			client.Fire("MODIFIER_STATE_CHANGED", "LALT", a and 1 or 0)
+		end
+		if c ~= ctrl then
+			ctrl = c
+			client.Fire("MODIFIER_STATE_CHANGED", "LCTRL", c and 1 or 0)
+		end
+	end
+	local result = {}
+	if case.toggle then
+		keys(false, true)
+		keys(true, true)
+		keys(false, false)
+	else
+		keys(true, false)
+	end
+	result.on, result.shown, result.told = ns.TakeoverOn(), shown, ns.db.takeoverTold
+	if shown then
+		-- The bag closes, or Blizzard gives the button to another slot, while Alt is still held.
+		if case.closed then hovered.IsVisible = function() return false end end
+		if case.reused then hovered.GetID = function() return 5 end end
+		-- Alt let go outside the game window sends no event.
+		if case.altLost then alt = false end
+		ns.clicker:GetScript("PreClick")(ns.clicker)
+		result.attributes = { type = attributes.type, spell = attributes.spell, ["target-bag"] = attributes["target-bag"],
+			["target-slot"] = attributes["target-slot"] }
+		ns.clicker:GetScript("PostClick")(ns.clicker)
+		result.onAfterClick = ns.TakeoverOn()
+	end
+	keys(false, false)
+	result.onAfterRelease = ns.TakeoverOn()
+	return result
+end
+
+insulate("takeover", function()
+	it("holding Alt starts it and releasing Alt ends it", function()
+		local ns = load()
+		local result = takeoverCase({ action = ns.ACTIONS.disenchant })
+		assert.is_true(result.on)
+		assert.is_false(result.onAfterRelease)
+	end)
+	-- Fails if the first takeover says nothing, or the line is said where none starts.
+	it("says its line the first time it starts", function()
+		local ns = load()
+		assert.is_true(takeoverCase({ action = ns.ACTIONS.disenchant }).told)
+		assert.is_nil(takeoverCase({ action = false }).told)
+	end)
+	-- Fails if Press to Toggle ends the takeover as the keys come up, or never starts it.
+	it("with Press to Toggle, Ctrl and Alt together start it and it stays", function()
+		local ns = load()
+		local result = takeoverCase({ action = ns.ACTIONS.disenchant, toggle = true })
+		assert.is_true(result.on)
+		assert.is_true(result.onAfterRelease)
+	end)
+	-- Fails if a click on the item under the mouse acts on some other item, or on nothing.
+	it("a click casts the valid item's action on that item", function()
+		local ns = load()
+		local result = takeoverCase({ action = ns.ACTIONS.disenchant })
+		assert.equals("spell", result.attributes.type)
+		assert.equals(ns.ACTIONS.disenchant.value, result.attributes.spell)
+		assert.equals(0, result.attributes["target-bag"])
+		assert.equals(3, result.attributes["target-slot"])
+	end)
+	-- Each row fails if a click casts on a slot the button no longer shows.
+	for _, case in ipairs({ { "a click after the bag closes casts nothing", { closed = true } },
+		{ "a click after the button moves to another slot casts nothing", { reused = true } },
+		{ "a click with Alt let go unseen casts nothing", { altLost = true } } }) do
+		it(case[1], function()
+			local ns = load()
+			case[2].action = ns.ACTIONS.disenchant
+			local result = takeoverCase(case[2])
+			assert.is_nil(result.attributes.type)
+			assert.is_nil(result.attributes["target-slot"])
+			-- A lost Alt also ends the takeover it left on.
+			assert.equals(not case[2].altLost, result.onAfterClick)
+		end)
+	end
+	-- With Cast on Key Down on, the click destroyed the item on the press, with no sliding off to cancel.
+	it("a click acts on release, whatever Cast on Key Down says", function()
+		local real, clicks, attributes = CreateFrame, {}, {}
+		rawset(_G, "CreateFrame", function(kind, name, parent, template, ...)
+			local frame = real(kind, name, parent, template, ...)
+			if template == "SecureActionButtonTemplate" and not name then
+				frame.RegisterForClicks = function(_, ...) clicks = { ... } end
+				frame.SetAttribute = function(_, key, value) attributes[key] = value end
+			end
+			return frame
+		end)
+		load()
+		rawset(_G, "CreateFrame", real)
+		assert.same({ "LeftButtonUp" }, clicks)
+		assert.is_false(attributes.useOnKeyDown)
+	end)
+	-- Each row fails if our button lies over an item the takeover must leave disabled, or the takeover starts where it must not.
+	for _, case in ipairs({
+		{ "an item with no action takes no click", { action = false, other = "disenchant" }, true },
+		{ "a grey item takes no click", { action = { greyed = true }, other = "disenchant" }, true },
+		{ "nothing starts when no item has an action", { action = false }, false },
+		{ "nothing starts when every action is grey", { action = { greyed = true }, other = { greyed = true } }, false },
+		{ "nothing starts in combat", { combat = true }, false },
+		{ "nothing starts with the bags closed", { bagsOpen = false }, false },
+		{ "nothing starts on the controller", { gamepad = true }, false },
+	}) do
+		it(case[1], function()
+			local ns = load()
+			local opts = case[2]
+			if opts.action == nil then opts.action = ns.ACTIONS.disenchant end
+			if opts.other == "disenchant" then opts.other = ns.ACTIONS.disenchant end
+			local result = takeoverCase(opts)
+			assert.is_false(result.shown)
+			assert.equals(case[3], result.on)
+		end)
+	end
+end)
+
+-- The real marks on one valid and one invalid item. Only the invalid one is dimmed, and only during the takeover.
+insulate("takeover look", function()
+	local function looks(takeover, colorblind)
+		local covers = {}
+		local real = CreateFrame
+		rawset(_G, "CreateFrame", function(...)
+			local frame = real(...)
+			local visible = false
+			frame.SetAllPoints = function(_, target) frame.target = target end
+			frame.SetPoint = function(_, point, target) if point == "TOPLEFT" then frame.target = target end end
+			frame.Show = function() visible = true end
+			frame.Hide = function() visible = false end
+			frame.IsShown = function() return visible end
+			frame.EnableMouse = function(_, on) frame.mouse = on end
+			frame.CreateTexture = function()
+				local texture = { SetPoint = function() end, SetSize = function() end, SetAllPoints = function() end,
+					SetColorTexture = function() end,
+					SetTexture = function(self, file) self.file = file end }
+				texture.Show = function() texture.shown = true end
+				texture.Hide = function() texture.shown = false end
+				texture.SetShown = function(_, on) texture.shown = on end
+				return texture
+			end
+			covers[#covers + 1] = frame
+			return frame
+		end)
+		local ns = load()
+		local valid, invalid = item(1), item(2)
+		rawset(_G, "ContainerFrameCombinedBags", { IsShown = function() return true end,
+			EnumerateValidItems = function() return ipairs({ valid, invalid }) end })
+		rawset(_G, "ContainerFrameContainer", { ContainerFrames = {} })
+		-- The gamepad bags' own button for the backpack, laid among the items.
+		local bagButton = item(0)
+		bagButton.buttonContext = "ButtonContext_OpenBagDropdownSettings"
+		rawset(_G, "GamepadBagBar", { GetBagButton = function(_, bag) if bag == 0 then return bagButton end end })
+		ns.TargetSlot = function() end
+		rawset(_G, "C_CVar", { GetCVarBool = function(name) return name == "colorblindMode" and colorblind or false end })
+		rawset(_G, "C_Spell", { GetSpellName = function() return "Disenchant" end,
+			GetSpellTexture = function() return 136244 end })
+		-- The stand-in color answers what the marks read from a real one.
+		local action = { type = "spell", value = 1, color = { GetRGB = function() return 1, 1, 1 end } }
+		ns.ActionFor = function(_, slot) return slot == 1 and action or nil end
+		if takeover then ns.MarkTakeover(true) else ns.ToggleMarks() end
+		-- The covers are made on first use, so the stand-in stays until the marks are drawn.
+		rawset(_G, "CreateFrame", real)
+		local dimmed = {}
+		for _, frame in ipairs(covers) do
+			-- rawget: a stand-in frame answers any unset name with a stub.
+			if rawget(frame, "mouse") and frame:IsShown() then dimmed[frame.target] = true end
+		end
+		local function icons()
+			local found = {}
+			for _, frame in ipairs(covers) do
+				local icon = rawget(frame, "Icon")
+				-- The dark edge shows with the icon and never alone.
+				if icon then assert.equals(icon.shown, frame.IconEdge.shown) end
+				if icon and icon.shown then found[frame.target] = icon.file end
+			end
+			return found
+		end
+		local function glowing(button)
+			for _, frame in ipairs(covers) do
+				if rawget(frame, "Icon") and frame.target == button then return frame:IsShown() end
+			end
+			return false
+		end
+		local function overlayOf(button)
+			for _, frame in ipairs(covers) do
+				if rawget(frame, "Icon") and frame.target == button then return frame end
+			end
+		end
+		return dimmed, valid, invalid, bagButton, ns, icons(), icons, glowing, overlayOf
+	end
+	-- Fails if the takeover leaves an invalid item clickable, or covers a valid one.
+	it("dims and disables only the invalid item", function()
+		local dimmed, valid, invalid = looks(true)
+		assert.is_true(dimmed[invalid] == true)
+		assert.is_nil(dimmed[valid])
+	end)
+	-- The bag buttons the gamepad bags lay among the items stayed bright in the takeover.
+	it("dims the bags' own buttons", function()
+		local dimmed, _, _, bagButton = looks(true)
+		assert.is_true(dimmed[bagButton] == true)
+	end)
+	-- Blizzard's bag highlight showed through the dim on the bag's items while the cursor rested on the bag's button.
+	it("hides Blizzard's bag highlight on every item in the takeover", function()
+		local _, valid, invalid = looks(true)
+		assert.equals(0, invalid.BagIndicator.alpha)
+		assert.equals(0, valid.BagIndicator.alpha)
+	end)
+	-- The highlight stayed hidden after a takeover the marks key had not started, until a reload.
+	it("shows Blizzard's bag highlight again as the takeover ends", function()
+		local _, valid, invalid, _, ns = looks(true)
+		ns.MarkTakeover(false)
+		assert.equals(1, invalid.BagIndicator.alpha)
+		assert.equals(1, valid.BagIndicator.alpha)
+	end)
+	-- The rings were gone from the second takeover on, once the bags had closed during the first.
+	it("keeps the glow's size after the bags close in the takeover", function()
+		local _, valid, _, _, ns, _, _, _, overlayOf = looks(true)
+		local overlay = overlayOf(valid)
+		local width
+		overlay.Glow.SetSize = function(_, w) width = w end
+		overlay:GetScript("OnSizeChanged")(overlay, 0, 0)
+		ns.MarkTakeover(false)
+		ns.MarkTakeover(true)
+		assert.is_true(width > 37)
+	end)
+	-- Color alone told one action from another, with Blizzard's colorblind mode on.
+	it("shows the action's icon on a mark in colorblind mode", function()
+		local _, valid, _, _, _, icons = looks(false, true)
+		assert.equals(136244, icons[valid])
+	end)
+	it("shows no icon outside colorblind mode", function()
+		local _, valid, _, _, _, icons = looks(false, false)
+		assert.is_nil(icons[valid])
+	end)
+	-- The setting's value was read as its name, so the icons waited for the next change to the bags.
+	it("shows the icons as colorblind mode is turned on", function()
+		local _, valid, _, _, ns, _, icons = looks(false, false)
+		rawset(_G, "EventRegistry", { RegisterCallback = function() end })
+		rawset(_G, "SmartNavigation", { RegisterCallback = function() end })
+		rawset(_G, "InCombatLockdown", function() return false end)
+		ns.InitMarks()
+		rawset(_G, "C_CVar", { GetCVarBool = function() return true end })
+		client.Fire("CVAR_UPDATE", "colorblindMode", "1")
+		nextFrame()
+		assert.equals(136244, icons()[valid])
+	end)
+	-- Every item the client loaded for anything, 500 at a login, read the whole bags again.
+	it("reads the bags again only for an item the marks wait for", function()
+		local _, valid, _, _, ns, _, _, glowing = looks(false)
+		assert.is_true(glowing(valid))
+		rawset(_G, "EventRegistry", { RegisterCallback = function() end })
+		rawset(_G, "SmartNavigation", { RegisterCallback = function() end })
+		rawset(_G, "InCombatLockdown", function() return false end)
+		ns.InitMarks()
+		local reads = 0
+		-- The data takes the marked item's action away.
+		ns.ActionFor = function() reads = reads + 1 end
+		ns.awaited[25] = true
+		client.Fire("GET_ITEM_INFO_RECEIVED", 26, true)
+		client.Fire("GET_ITEM_INFO_RECEIVED", 25, false)
+		nextFrame()
+		assert.equals(0, reads)
+		client.Fire("GET_ITEM_INFO_RECEIVED", 25, true)
+		nextFrame()
+		assert.is_false(glowing(valid))
+		reads = 0
+		client.Fire("GET_ITEM_INFO_RECEIVED", 25, true)
+		nextFrame()
+		assert.equals(0, reads)
+	end)
+	-- Just after login a weapon had no quality yet, and stayed unmarked once it came.
+	it("waits for an item whose quality has not loaded", function()
+		local ns = load()
+		local quality, asked
+		rawset(_G, "C_Container", {
+			GetContainerItemID = function() return 1 end,
+			GetContainerItemInfo = function() return { itemID = 1, quality = quality } end,
+			GetContainerItemEquipmentSetInfo = function() return false end,
+			GetContainerItemQuestInfo = function() return { isQuestItem = false } end,
+		})
+		rawset(_G, "C_Item", {
+			GetItemInfoInstant = function() return 1, nil, nil, nil, nil, 2 end,
+			GetItemInfo = function(itemID) asked = itemID end,
+		})
+		rawset(_G, "C_SpellBook", { IsSpellKnown = function(spellID) return spellID == ns.ACTIONS.disenchant.value end })
+		assert.is_nil((ns.ActionFor(0, 1)))
+		assert.equals(1, asked)
+		assert.is_true(ns.awaited[1])
+		-- A loaded gray has no action, and nothing waits for it.
+		ns.awaited[1], quality = nil, 0
+		assert.is_nil((ns.ActionFor(0, 1)))
+		assert.is_nil(ns.awaited[1])
+	end)
+	-- The marks glowed through a fight, where the use key does nothing.
+	it("hides the marks for a fight and shows them after it", function()
+		local _, valid, _, _, ns, _, _, glowing = looks(false)
+		assert.is_true(glowing(valid))
+		-- The bindings and the state driver are not this spec's.
+		rawset(_G, "InCombatLockdown", function() return true end)
+		client.Fire("PLAYER_REGEN_DISABLED")
+		assert.is_false(glowing(valid))
+		-- Fails if the marks key turns the marks off, or on, unseen in the fight.
+		ns.ToggleMarks()
+		client.Fire("PLAYER_REGEN_ENABLED")
+		assert.is_true(glowing(valid))
+		rawset(_G, "InCombatLockdown", function() return false end)
+	end)
+	-- A bag collapsed on a controller lays its items out again with the mouse, and they stayed unmarked.
+	it("reads the bags again as the style switches", function()
+		local _, _, _, _, ns = looks(false)
+		local reads = 0
+		ns.RefreshItems = function() reads = reads + 1 end
+		client.Fire("INPUT_DEVICE_INTERFACE_TRANSITION")
+		assert.equals(1, reads)
+	end)
+	-- The interface hidden and shown stops the glow's loop, and the cursor's own item stayed without it.
+	it("starts a stopped glow again as the cursor reaches its item", function()
+		local _, valid, _, _, ns = looks(false)
+		local plays = 0
+		for _, frame in ipairs(client.frames) do
+			if rawget(frame, "Icon") and frame.target == valid then
+				frame.Glow.ProcLoop = { IsPlaying = function() return false end, Play = function() plays = plays + 1 end }
+			end
+		end
+		ns.TargetSlot = function() return 0, 1, valid end
+		ns.SelectionChanged()
+		assert.equals(1, plays)
+	end)
+	-- Fails if the marks key alone starts dimming items.
+	it("the marks key alone dims nothing", function()
+		local dimmed, valid = looks(false)
+		assert.is_nil(next(dimmed))
+		-- Fails if the marks key alone touches Blizzard's bag highlight.
+		assert.is_nil(valid.BagIndicator.alpha)
+	end)
+end)
+
+-- The trade window's buttons are forbidden to addons, and a bag button has a bag but no slot. Neither is a target.
+insulate("target slot", function()
+	for _, case in ipairs({
+		{ "is the gamepad cursor's bag item", {}, 3 },
+		{ "is nothing on a forbidden button", { forbidden = true }, nil },
+		{ "is nothing on a bag button", { buttonContext = "ButtonContext_OpenBagDropdownSettings" }, nil },
+	}) do
+		it(case[1], function()
+			local ns = load()
+			local button = item(3)
+			for key, value in pairs(case[2]) do button[key] = value end
+			if case[2].forbidden then
+				-- Any method but IsForbidden raises on a forbidden button.
+				button.IsForbidden = function() return true end
+				button.IsVisible = function() error("forbidden button read") end
+				button.GetBagID = button.IsVisible
+			end
+			ns.toolkit.IsGamepadUI = function() return true end
+			rawset(_G, "SmartNavigation", { GetCurrentButton = function() return button end })
+			local _, slot = ns.TargetSlot()
+			rawset(_G, "SmartNavigation", nil)
+			assert.equals(case[3], slot)
+		end)
+	end
+end)
+
+-- A takeover started on a controller stayed on after a switch to keyboard and mouse, with Alt not held.
+insulate("interface switch", function()
+	it("ends the takeover", function()
+		local real, named = CreateFrame, {}
+		rawset(_G, "CreateFrame", function(kind, name, ...)
+			local frame = real(kind, name, ...)
+			if name then named[name] = frame end
+			return frame
+		end)
+		local ns = load()
+		rawset(_G, "CreateFrame", real)
+		ns.db, ns.options = {}, {}
+		rawset(_G, "InCombatLockdown", function() return false end)
+		ns.BagsOpen = function() return true end
+		ns.AnyAction = function() return true end
+		ns.RefreshMarks = function() end
+		local marks = named[ns.MARKS_BUTTON_NAME]
+		marks:GetScript("OnClick")(marks, "Takeover", true)
+		assert.is_true(ns.TakeoverOn())
+		client.Fire("INPUT_DEVICE_INTERFACE_TRANSITION")
+		assert.is_false(ns.TakeoverOn())
+	end)
+end)
+
+-- A rebuilt bag hands its buttons to other slots. The action was kept per button, so a glow stayed on the slot the
+-- button moved to.
+insulate("marks after a bag rebuild", function()
+	local function setup(collapsed, bag)
+		local overlays = {}
+		local real = CreateFrame
+		rawset(_G, "CreateFrame", function(...)
+			local frame = real(...)
+			local visible = false
+			frame.SetAllPoints = function(_, target) frame.target = target end
+			frame.Show = function() visible = true end
+			frame.Hide = function() visible = false end
+			frame.IsShown = function() return visible end
+			overlays[#overlays + 1] = frame
+			return frame
+		end)
+		local ns = load()
+		local button = item(1)
+		button.GetBagID = function() return bag or 0 end
+		rawset(_G, "ContainerFrameCombinedBags", { IsShown = function() return true end,
+			EnumerateValidItems = function() return ipairs({ button }) end })
+		rawset(_G, "ContainerFrameContainer", { ContainerFrames = {} })
+		rawset(_G, "GamepadBagBar", { GetBagButton = function() return { isCollapsed = collapsed } end })
+		ns.TargetSlot = function() end
+		local action = { type = "spell", value = 1, color = { GetRGB = function() return 1, 1, 1 end } }
+		ns.ActionFor = function(_, slot) return slot == 1 and action or nil end
+		ns.ToggleMarks()
+		rawset(_G, "CreateFrame", real)
+		local function glowing()
+			for _, frame in ipairs(overlays) do
+				if frame.target == button and frame:IsShown() then return true end
+			end
+			return false
+		end
+		return ns, button, glowing
+	end
+	it("moves the glow with the slot", function()
+		local ns, button, glowing = setup(false)
+		assert.is_true(glowing())
+		button.GetID = function() return 2 end
+		ns.RefreshMarks()
+		assert.is_false(glowing())
+	end)
+	-- A collapsed bag's buttons stay shown, out of the layout.
+	it("marks nothing in a collapsed bag", function()
+		for _, bag in ipairs({ 0, KEYRING_CONTAINER }) do
+			local _, _, glowing = setup(true, bag)
+			assert.is_false(glowing())
+		end
+	end)
+end)
+
+-- The gamepad cursor sends the bags' enter events, so the mouse's clicker lay over the controller's item and stayed there.
+insulate("clicker", function()
+	for _, case in ipairs({ { "lies over a valid item for the mouse", false, true },
+		{ "stays hidden on a controller", true, false } }) do
+		it(case[1], function()
+			local ns = load()
+			rawset(_G, "InCombatLockdown", function() return false end)
+			local shown = false
+			ns.clicker.Show = function() shown = true end
+			ns.clicker.Hide = function() shown = false end
+			ns.TakeoverOn = function() return true end
+			ns.toolkit.IsGamepadUI = function() return case[2] end
+			ns.ActionFor = function() return { type = "spell", value = 1 } end
+			ns.PlaceClicker(item(1))
+			assert.equals(case[3], shown)
+		end)
+	end
+end)
+
+-- Color was the only sign of what the use key would do on a glowing item.
+insulate("takeover tooltip", function()
+	local function lines(case)
+		local addLine
+		local processor = TooltipDataProcessor
+		rawset(_G, "TooltipDataProcessor", { AddTooltipPostCall = function(_, fn) addLine = fn end })
+		local ns = load()
+		rawset(_G, "TooltipDataProcessor", processor)
+		local added = {}
+		rawset(_G, "GREEN_FONT_COLOR", "green")
+		rawset(_G, "GameTooltip_AddInstructionLine", function(_, text) added[#added + 1] = { text } end)
+		rawset(_G, "GameTooltip_AddLineWithInputIcon", function(_, text, color, key) added[#added + 1] = { text, color, key } end)
+		rawset(_G, "C_Item", { GetItemNameByID = function() return "Silver Skeleton Key" end,
+			GetItemIconByID = function() return 134237 end })
+		ns.toolkit.IsGamepadUI = function() return case.gamepad or false end
+		rawset(_G, "C_Spell", { GetSpellName = function() return "Disenchant" end,
+			GetSpellTexture = function() return 136244 end })
+		ns.TakeoverOn = function() return case.takeover end
+		ns.ActionFor = function() return case.action end
+		local owner = item(4)
+		if case.mouse then
+			ns.clicker.itemButton = owner
+			owner = ns.clicker
+		end
+		local tooltip = { GetOwner = function() return owner end }
+		rawset(_G, "GameTooltip", tooltip)
+		addLine(tooltip)
+		return added, ns
+	end
+	local KEY = { key = "key", itemID = 15869 }
+	it("says what a click does in the takeover", function()
+		local ns = load()
+		assert.same({ { "<Click to Disenchant>" } }, lines({ takeover = true, action = ns.ACTIONS.disenchant }))
+		assert.same({ { "<Click to Use Silver Skeleton Key>" } }, lines({ takeover = true, action = KEY }))
+	end)
+	-- With the mouse, our own button lies over the item and owns the tooltip.
+	it("says it on our button over the item", function()
+		local ns = load()
+		assert.same({ { "<Click to Disenchant>" } },
+			lines({ takeover = true, mouse = true, action = ns.ACTIONS.disenchant }))
+	end)
+	it("shows the use button's icon on a controller", function()
+		local ns = load()
+		assert.same({ { "Disenchant", "green", GAMEPAD_FACE_BOTTOM } },
+			lines({ takeover = true, gamepad = true, action = ns.ACTIONS.disenchant }))
+		assert.same({ { "Use Silver Skeleton Key", "green", GAMEPAD_FACE_BOTTOM } },
+			lines({ takeover = true, gamepad = true, action = KEY }))
+	end)
+	it("adds nothing outside the takeover", function()
+		local ns = load()
+		assert.equals(0, #lines({ takeover = false, action = ns.ACTIONS.disenchant }))
+	end)
+	it("adds nothing for a grey mark", function()
+		local ns = load()
+		assert.equals(0, #lines({ takeover = true, action = ns.GREYED }))
+	end)
+end)
+
+-- Alt held before the bags opened waited for a second press.
+insulate("bags opened with Alt held", function()
+	local function opened(case)
+		local ns, callbacks, open = load(), {}, false
+		ns.db, ns.options = {}, { takeoverToggle = case.toggle or false }
+		ns.RefreshMarks = function() end
+		ns.AnyAction = function() return true end
+		for name, value in pairs({
+			EventRegistry = { RegisterCallback = function(_, event, fn) callbacks[event] = fn end },
+			RunNextFrame = function(fn) fn() end,
+			SmartNavigation = { RegisterCallback = function() end },
+			InCombatLockdown = function() return false end,
+			IsAltKeyDown = function() return true end,
+			ContainerFrameCombinedBags = { IsShown = function() return open end,
+				EnumerateValidItems = function() return ipairs({}) end },
+			ContainerFrameContainer = { ContainerFrames = {} },
+		}) do
+			rawset(_G, name, value)
+		end
+		ns.toolkit.IsGamepadUI = function() return case.gamepad or false end
+		client.Fire("PLAYER_LOGIN")
+		if case.vendor then client.Fire("MERCHANT_SHOW") end
+		open = true
+		callbacks["ContainerFrame.OpenBag"]()
+		nextFrame()
+		if case.vendorAfter then client.Fire("MERCHANT_SHOW") end
+		return ns.TakeoverOn()
+	end
+	it("starts the takeover", function()
+		assert.is_true(opened({}))
+	end)
+	it("waits for Ctrl and Alt with Press to Toggle", function()
+		assert.is_false(opened({ toggle = true }))
+	end)
+	it("stays out while a vendor is open", function()
+		assert.is_false(opened({ vendor = true }))
+	end)
+	it("ends as a vendor opens", function()
+		assert.is_false(opened({ vendorAfter = true }))
+	end)
 end)
