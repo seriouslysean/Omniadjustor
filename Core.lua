@@ -62,8 +62,12 @@ end
 local acted
 -- The spell that press casts, until its cast ends. Any other cast is not ours to light up.
 local castSpell
--- Per button, the item a press that acts on release began on, or false for none.
+-- Per button, the item a press that acts on release began on, or false for none. The item itself, since another can come
+-- into its slot while the key is held.
 local began = {}
+local function ItemAt(bag, slot)
+	return C_Item.GetItemGUID(ItemLocation:CreateFromBagAndSlot(bag, slot))
+end
 
 -- Insecure code may set a secure button's attributes out of combat, so PreClick picks the action and
 -- PostClick clears it. A later press never reuses an old target. In combat nothing is set.
@@ -98,11 +102,10 @@ local function Prepare(self, bag, slot, down, via)
 	-- One press runs this twice, down and up, and only one of them acts (SecureActionButton_OnClick). That one is logged.
 	local acts = down == SecureActionButton_ShouldUseOnKeyDown(self)
 	-- A press that acts on release acts only on the item it began on. The cursor can go on to the next item in between.
-	local item = action and bag .. ":" .. slot or false
 	if down and not acts then
-		began[self] = item
+		began[self] = action and ItemAt(bag, slot) or false
 	elseif acts and not down then
-		if item and began[self] ~= nil and began[self] ~= item then
+		if action and began[self] ~= nil and began[self] ~= ItemAt(bag, slot) then
 			action, reason = nil, "the press began on another item"
 		end
 		began[self] = nil
@@ -448,19 +451,17 @@ end
 
 -- On a controller, in the takeover, once the item is done the cursor goes to the next one the same action works on, so one
 -- button works through them all.
--- It goes once. While the item's loot is on its way or its window is open, the next item is only named as the bags' target,
--- and the bags come back on it. It waits while any other window has the cursor, and leaves a cursor the player has moved.
+-- It goes once, after the item's loot is over. Until then the press is kept too, so a second one on its item does nothing.
+-- With the loot window still up, the next item is only named as the bags' target, and the bags come back on it. It waits
+-- while any other window has the cursor, and leaves a cursor the player has moved.
 -- SetTargetButtonForFrame is Blizzard's door for addons (SecureHelper.lua, WrapFunction). It moves the cursor in the frame
 -- that has it, and only names the target in one that has not. The game drops the target as the bags close.
 function ns.MoveOn()
-	if not acted or InCombatLockdown() or not Done(acted) then
+	if not acted or acted.looting or InCombatLockdown() or not Done(acted) then
 		return
 	end
 	local moves = ns.TakeoverOn() and toolkit.IsGamepadUI()
 	local bag, slot, itemButton = ns.TargetSlot()
-	if moves and bag and acted.looting then
-		return
-	end
 	if moves and not bag and not acted.left then
 		if not acted.waits then
 			acted.waits = true
@@ -496,17 +497,21 @@ local function BagsLeft()
 	end
 	local bag, slot, itemButton = ns.TargetSlot()
 	if bag == acted.bag and slot == acted.slot then
-		acted.left = itemButton
 		SmartNavigation:SetTargetButtonForFrame(ContainerFrameCombinedBags, itemButton)
 		SmartNavigation:HideCursor()
+		-- Last, since the SelectButton hook forgets it while the cursor is on an item.
+		acted.left = itemButton
 	end
 end
 
 -- As a loot window closes the game gives the controller to the character, even out of open bags, unless the loot came out
 -- of an item (LootFrame.lua, OnShow; FrameControlsManager.lua, returnToPlayerControl). The bags stay open with no cursor,
--- and no button works in them. In the takeover the bags take it back, if they had it as the loot window opened.
+-- and no button works in them. Loot out of an item gives it to the leftmost window, such as the character's, and not to the
+-- one it came from (FrameHidden). In the takeover the bags take it back, if they had it as the loot window opened.
 local events
-local bagsHad, lootOpen, bagsDue = false, false, false
+local bagsHad, lootOpen, lootHad, bagsDue = false, false, false, false
+-- The window the game gave the controller to as the loot window closed.
+local given
 local function BagsHaveController(manager)
 	return manager.isUIFocused and manager:GetActiveFrame() == ContainerFrameCombinedBags
 end
@@ -528,7 +533,10 @@ local function FocusChanged()
 	local has = BagsHaveController(manager)
 	if not LootFrame:IsShown() then
 		bagsHad, lootOpen = has, false
-	elseif not lootOpen then
+		return
+	end
+	lootHad = manager:GetActiveFrame() == LootFrame
+	if not lootOpen then
 		lootOpen, bagsDue = true, bagsHad
 	elseif has or not manager.isUIFocused then
 		bagsDue = false
@@ -540,7 +548,8 @@ end
 -- A frame later, since inside the loot window's own OnHide the bags do not keep it (docs/design.md, the takeover).
 local TakeBack = toolkit:Coalesce(ns.module, function()
 	local manager = GamepadMode.FrameControlsManager
-	local kept = manager.isUIFocused
+	-- A window that took the controller by itself keeps it, as a question over the bags does.
+	local kept = BagsHaveController(manager) or manager.isUIFocused and manager:GetActiveFrame() ~= given
 	if not kept and not LootFrame:IsShown() and ns.TakeoverOn() and ns.BagsOpen() and toolkit.IsGamepadUI()
 		and not InCombatLockdown() then
 		manager:FrameHidden(ContainerFrameCombinedBags)
@@ -557,7 +566,9 @@ local function LootClosed()
 	if not due then
 		return
 	end
-	if BagsHaveController(GamepadMode.FrameControlsManager) and not LootFrame.acquiredFromItem then
+	local manager = GamepadMode.FrameControlsManager
+	given = lootHad and manager:GetActiveFrame() or nil
+	if BagsHaveController(manager) and not LootFrame.acquiredFromItem then
 		EventRegistry:UnregisterCallback("LootFrame.Hide", events)
 		EventRegistry:UnregisterCallback("Gamepad.RefreshFrameFocus", events)
 		ns.module.log.working("loot closed", "focus_kept", true, "focus_now", true, "game_fixed", true)
@@ -622,6 +633,9 @@ events = toolkit:EventFrame(ns.module, {
 			cursorWas, cursorAt = cursorAt, SmartNavigation:GetCurrentButton()
 			HookFooter()
 			ApplyBindings()
+			if acted and ns.TargetSlot() then
+				acted.left = nil
+			end
 			-- The marks may be older than the change that made the item done, so they are read again first. A used item changes
 			-- no other mark, so its loot window costs no second read.
 			if acted and not acted.looting and Done(acted) then
@@ -655,8 +669,12 @@ events = toolkit:EventFrame(ns.module, {
 	-- Blizzard's action buttons read a cast that lands as this one, then a stop (ActionButton.lua, StopSpellCastAnim).
 	UNIT_SPELLCAST_SUCCEEDED = function(_, _, spellID) CastEnded(spellID, true) end,
 	-- A disenchanted item is used up, though the game takes it out of its slot later. The cursor stays until the loot is
-	-- over, or it would go on, leave for the loot window and come back.
+	-- over, or it would go on, leave for the loot window and come back. A press has one loot. A stack stays under the cursor
+	-- once its first is opened, and later loot is not its.
 	LOOT_READY = function()
+		if acted and acted.looted then
+			return
+		end
 		local spent = acted and acted.landed and acted.action == ns.ACTIONS.disenchant
 		if spent or acted and acted.action == ns.ACTIONS.open then
 			acted.spent, acted.looting = spent, true
@@ -665,7 +683,7 @@ events = toolkit:EventFrame(ns.module, {
 	-- Sent before the loot window fades, and with no window at all.
 	LOOT_CLOSED = function()
 		if acted and acted.looting then
-			acted.looting = nil
+			acted.looting, acted.looted = nil, true
 			ns.MoveOn()
 		end
 	end,

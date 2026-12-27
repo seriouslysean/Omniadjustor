@@ -529,6 +529,10 @@ function ns.InitMarks()
 	end, ns)
 	ns.toolkit:EventFrame(ns.module, { BAG_UPDATE_DELAYED = Refresh, SKILL_LINES_CHANGED = Refresh,
 		SPELLS_CHANGED = Refresh, EQUIPMENT_SETS_CHANGED = Refresh, ITEM_LOCK_CHANGED = Refresh,
+		-- Nothing opens beside a window that would take the item (Actions.lua, WindowTakesItems). These come as one opens or
+		-- closes, and no bag event has to (PlayerInteractionFrameManager.lua; TradeFrame.lua).
+		PLAYER_INTERACTION_MANAGER_FRAME_SHOW = Refresh, PLAYER_INTERACTION_MANAGER_FRAME_HIDE = Refresh,
+		TRADE_SHOW = Refresh, TRADE_CLOSED = Refresh,
 		-- The client loads items for anything that shows one. Only one the marks wait for changes them.
 		-- A failed load is not read again. Reading asks for it once more, and it would fail in a loop.
 		GET_ITEM_INFO_RECEIVED = function(itemID, success)

@@ -28,11 +28,15 @@ for _, name in ipairs({ "MerchantFrame", "BankFrame", "GuildBankFrame", "MailFra
 end
 
 -- A lockbox as the client answers for it, seen on the Deck on build 71619: with loot while it is still locked, and told from
--- an open one by its tooltip alone. The item functions a case needs beside these are its own.
+-- an open one by its tooltip alone, in the client's language. The item functions a case needs beside these are its own.
+-- The item is in bag 2 slot 7, where the case's press is. Every other slot says the opposite.
+local BOX_BAG, BOX_SLOT = 2, 7
 local function boxAPI(case, items)
-	rawset(_G, "LOCKED", "Locked")
-	rawset(_G, "C_TooltipInfo", { GetBagItem = function()
-		return { lines = { { leftText = "Lockbox" }, { leftText = case.opened and "" or LOCKED } } }
+	rawset(_G, "LOCKED", "Verschlossen")
+	rawset(_G, "C_TooltipInfo", { GetBagItem = function(bag, slot)
+		local opened = case.opened or false
+		if bag ~= BOX_BAG or slot ~= BOX_SLOT then opened = not opened end
+		return { lines = { { leftText = "Lockbox" }, { leftText = opened and "" or LOCKED } } }
 	end })
 	items.IsItemDataCachedByID = function() return not case.unloaded end
 	items.GetItemInfo = items.GetItemInfo or function() end
@@ -255,10 +259,10 @@ local function keyPress(case)
 	local attributes = {}
 	ns.button.SetAttribute = function(_, key, value) attributes[key] = value end
 	ns.MarksOn = function() return true end
-	ns.TargetSlot = function() return 0, 1 end
+	ns.TargetSlot = function() return BOX_BAG, BOX_SLOT end
 	rawset(_G, "InCombatLockdown", function() return false end)
 	ns.button:GetScript("PreClick")(ns.button)
-	return attributes.item
+	return attributes
 end
 
 -- A key the player can't use was offered, and chosen over one they could.
@@ -276,7 +280,11 @@ insulate("keys", function()
 			item = "item:15871" },
 	}) do
 		it(case[1], function()
-			assert.equals(case.item, keyPress(case))
+			local attributes = keyPress(case)
+			assert.equals(case.item, attributes.item)
+			-- The box the key goes to.
+			assert.equals(case.item and BOX_BAG, attributes["target-bag"])
+			assert.equals(case.item and BOX_SLOT, attributes["target-slot"])
 		end)
 	end
 end)
@@ -285,7 +293,7 @@ end)
 local function skillAction(case)
 	local ns = load()
 	local info = boxAPI(case, { GetItemCount = function(itemID) return itemID == case.key and 1 or 0 end })
-	info.hasLoot = ns.LOCKBOXES[case.item] ~= nil
+	info.hasLoot = ns.LOCKBOXES[case.item] ~= nil and not case.empty
 	rawset(_G, "C_Container", {
 		GetContainerItemID = function() return case.item end,
 		GetContainerItemInfo = function() return info end,
@@ -296,7 +304,7 @@ local function skillAction(case)
 		return skillLine == case.skill and { rank = case.rank, modifier = 0 }
 			or skillLine == 164 and { rank = 300, modifier = 0 } or nil
 	end })
-	local action = ns.ActionFor(0, 1)
+	local action = ns.ActionFor(BOX_BAG, BOX_SLOT)
 	return action and action.key, ns.awaited[case.item]
 end
 
@@ -310,6 +318,7 @@ insulate("skill too low", function()
 		{ "leaves a lockbox unmarked without Pick Lock", item = BOX },
 		{ "opens a lockbox that is already picked", item = BOX, knows = PICK_LOCK, skill = 633, rank = 300, key = 15870, opened = true,
 			action = "open" },
+		{ "leaves a picked lockbox with nothing in it", item = BOX, knows = PICK_LOCK, skill = 633, rank = 300, opened = true, empty = true },
 		-- Read before the game has loaded the box, its tooltip has no line for the lock.
 		{ "waits for a lockbox the game has not loaded", item = BOX, knows = PICK_LOCK, skill = 633, rank = 300, unloaded = true, waits = true },
 		{ "greys a scroll", item = SCROLL, knows = COMPREHEND, skill = 3012, rank = 49, action = "greyed" },
@@ -324,17 +333,18 @@ insulate("skill too low", function()
 	end
 end)
 
--- The real press on an item with loot in it, in bag 0 slot 1. Returns the slot the secure button uses.
+-- The real press on an item with loot in it. Returns the slot the secure button uses.
 insulate("Open", function()
 	local CLAM, BOX, PICK_LOCK = 5523, 4636, 1804
 	for _, case in ipairs({
-		{ "opens a clam with no spell known", item = CLAM, opened = true, uses = "0 1" },
-		{ "opens a lockbox once it is picked", item = BOX, opened = true, knows = PICK_LOCK, uses = "0 1" },
+		{ "opens a clam with no spell known", item = CLAM, opened = true, uses = "2 7" },
+		{ "opens a lockbox once it is picked", item = BOX, opened = true, knows = PICK_LOCK, uses = "2 7" },
 		-- The game marks a locked box as one that opens too.
 		{ "picks a lockbox that is still locked", item = BOX, knows = PICK_LOCK },
 		{ "leaves a locked box with no way to unlock it", item = BOX },
 		{ "leaves a locked box the seed does not know", item = CLAM },
 		{ "leaves an item the game is busy with", item = CLAM, opened = true, busy = true },
+		{ "leaves an item in an equipment set", item = CLAM, opened = true, equipmentSet = true },
 		-- The game sells, banks, mails or trades a used item while one of these is open.
 		{ "opens nothing at a vendor", item = CLAM, opened = true, window = "MerchantFrame" },
 		{ "opens nothing at a bank", item = CLAM, opened = true, window = "BankFrame" },
@@ -349,20 +359,24 @@ insulate("Open", function()
 			for name, value in pairs({
 				C_Container = { GetContainerItemID = function() return case.item end,
 					GetContainerItemInfo = function() return info end,
-					GetContainerItemEquipmentSetInfo = function() return false end },
+					GetContainerItemEquipmentSetInfo = function() return case.equipmentSet or false end },
 				C_SpellBook = { IsSpellKnown = function(spellID) return spellID == case.knows end },
 				C_SkillInfo = { GetSkillLineInfoByID = function() return { rank = 300, modifier = 0 } end },
 				InCombatLockdown = function() return false end,
 			}) do rawset(_G, name, value) end
 			ns.button.SetAttribute = function(_, key, value) attributes[key] = value end
 			ns.MarksOn = function() return true end
-			ns.TargetSlot = function() return 0, 1 end
+			ns.TargetSlot = function() return BOX_BAG, BOX_SLOT end
 			openWindow = case.window
 			ns.button:GetScript("PreClick")(ns.button, "LeftButton", false)
 			openWindow = nil
 			assert.same({}, client.errors)
 			assert.equals(case.uses, attributes.item)
-			assert.equals(case.uses and "item" or case.knows and "spell" or nil, attributes.type)
+			local picks = not case.uses and case.knows or nil
+			assert.equals(case.uses and "item" or picks and "spell" or nil, attributes.type)
+			assert.equals(picks, attributes.spell)
+			assert.equals(picks and BOX_BAG, attributes["target-bag"])
+			assert.equals(picks and BOX_SLOT, attributes["target-slot"])
 		end)
 	end
 end)
@@ -874,10 +888,11 @@ insulate("next item", function()
 		if not case.loots then client.Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "guid", 13262) end
 		if not case.other then client.Fire("LOOT_READY", true) end
 		nextFrame()
-		if case.again then
+		local function Refused()
 			Press()
 			assert.is_nil(attributes.type)
 		end
+		if case.again then Refused() end
 		Gone("before the window")
 		if not case.windowless then
 			lootShown = not case.other
@@ -885,15 +900,30 @@ insulate("next item", function()
 			nextFrame()
 			if case.second then nav:SelectButton({ name = "L2", IsForbidden = lootButton.IsForbidden, GetParent = lootButton.GetParent }) end
 			Gone("in the window")
+			if case.back then
+				Focus(bags)
+				Refused()
+			end
 		end
 		if case.other then Focus(bags) else client.Fire("LOOT_CLOSED") end
 		if lootShown then
 			lootShown = false
-			Focus(loot.acquiredFromItem and bags or nil)
+			if not case.back then Focus(loot.acquiredFromItem and bags or nil) end
 			callbacks["LootFrame.Hide"]()
 		end
 		nextFrame()
 		Gone("after the window")
+		if case.corpse then
+			client.Fire("LOOT_READY", true)
+			Press()
+			assert.equals("item", attributes.type)
+		end
+		if case.sorted then
+			nav:SelectButton(portrait)
+			bag[2] = nil
+			client.Fire("BAG_UPDATE_DELAYED")
+			nextFrame()
+		end
 		for name, value in pairs(kept) do rawset(_G, name, value or nil) end
 		assert.same({}, client.errors)
 		return table.concat(path, " "), hides, reads
@@ -909,6 +939,14 @@ insulate("next item", function()
 		{ "leaves the bags to come back where the player moved the cursor", moved = 1, path = "2 1 L 1", hides = 0 },
 		-- The cursor rests on the used item until its loot window opens.
 		{ "is one move after a press too many on the used item", again = true, path = "2 L 3" },
+		{ "is one move after a press too many on a clam", loots = { 2, 3 }, again = true, gone = "in the window", path = "2 L 3" },
+		-- The next item was named while the loot was still in its window, and a press there was taken.
+		{ "waits for the loot to end with the player back in the bags", back = true, gone = "in the window", path = "2 L 2 3" },
+		{ "waits for a clam's loot to end with the player back in the bags", loots = { 2, 3 }, back = true, gone = "in the window",
+			path = "2 L 2 3" },
+		-- A stack stays the last press's own. The next corpse's loot was taken for its loot, and the press refused.
+		{ "is still to come for a stack, and other loot does not stop its press", loots = { 2, 3 }, corpse = true, path = "2 L 2" },
+		{ "leaves the cursor on the portrait as the bags are put in order", loots = { 2, 3 }, sorted = true, path = "2 L 2 P" },
 		-- Blizzard's cursor is put away only for the loot window, and only in the takeover.
 		{ "leaves the cursor to another window", other = true, path = "2 L 2", hides = 0 },
 		{ "leaves the cursor alone outside the takeover", normal = true, path = "2 L", hides = 0 },
@@ -960,7 +998,11 @@ insulate("next item", function()
 		{ "leaves the controller with a player who let go", during = "character", focused = false },
 		{ "leaves normal bags as the game has them", normal = true, focused = false },
 		-- A bind question over the bags lost its own cursor.
-		{ "leaves the controller with another window", after = "popup", focused = true, active = "popup" },
+		{ "leaves the controller with a question asked as the loot closes", late = "popup", focused = true, active = "popup" },
+		{ "leaves the controller with a window opened over the loot", during = "map", after = "map", focused = true, active = "map" },
+		-- The game gives it to the leftmost window, the character's beside the bags.
+		{ "gives the bags the controller back from a window beside them, after loot out of an item", after = "character window",
+			fromItem = true, focused = true, active = "bags" },
 		{ "stops once the game leaves the bags the controller", after = "bags", focused = true, stopped = true },
 		{ "goes on after a player who went back to the bags first", during = "bags", after = "bags", focused = true },
 		{ "goes on after loot out of an item", after = "bags", fromItem = true, focused = true } }) do
@@ -972,7 +1014,7 @@ insulate("next item", function()
 			function manager:GetActiveFrame() return self.active end
 			local function Focus(who)
 				manager.isUIFocused = who ~= "character"
-				manager.active = who == "bags" and bags or who
+				manager.active = who == "bags" and bags or who == "loot" and LootFrame or who
 				callbacks["Gamepad.RefreshFrameFocus"]()
 			end
 			function manager:FrameHidden(frame) if frame == bags then self.tracked = false end end
@@ -1007,12 +1049,15 @@ insulate("next item", function()
 			callbacks["LootFrame.Hide"]()
 			-- Not inside the loot window's own closing: on the Deck the bags lost the controller again there.
 			if not case.after then assert.is_false(manager.isUIFocused) end
+			if case.late then Focus(case.late) end
 			nextFrame()
 			for name, value in pairs(kept) do rawset(_G, name, value or nil) end
 			assert.same({}, client.errors)
 			assert.equals(case.focused, manager.isUIFocused)
-			assert.equals(case.active or manager.active, manager.active)
+			local active = manager.active == bags and "bags" or manager.active
+			assert.equals(case.active or active, active)
 			assert.equals(case.stopped or false, callbacks["LootFrame.Hide"] == nil)
+			assert.equals(case.stopped or false, callbacks["Gamepad.RefreshFrameFocus"] == nil)
 		end)
 	end
 	-- The marks are read again first, or the cursor went to a slot just emptied.
@@ -1049,6 +1094,8 @@ insulate("next item", function()
 	-- With Cast on Key Down off, a press begun in a cast and let go after the jump cast on the next item.
 	for _, case in ipairs({ { "acts on release on the item the press began on", from = 1, to = 1, acts = true },
 		{ "does nothing on release on another item", from = 1, to = 2 },
+		-- A green that came into the slot under a held key was disenchanted.
+		{ "does nothing on release once another item is in the slot", from = 1, to = 1, swapped = true },
 		{ "does nothing on release when the press began in a cast", from = 2, to = 2, casting = true } }) do
 		it(case[1], function()
 			local ns, attributes, at = load(), {}, case.from
@@ -1058,16 +1105,41 @@ insulate("next item", function()
 			ns.ActionFor = function() return ns.ACTIONS.disenchant end
 			rawset(_G, "C_Container", { GetContainerItemID = function() return 1 end,
 				GetContainerItemInfo = function() return { itemID = 1, quality = 2 } end })
+			local held = "first"
+			rawset(_G, "ItemLocation", { CreateFromBagAndSlot = function(_, _, slot) return slot end })
+			rawset(_G, "C_Item", { GetItemGUID = function(slot) return held .. slot end })
 			rawset(_G, "UnitCastingInfo", function() return case.casting and "Disenchant" or nil end)
 			ns.button:GetScript("PreClick")(ns.button, "LeftButton", true)
 			ns.button:GetScript("PostClick")(ns.button, "LeftButton", true)
 			rawset(_G, "UnitCastingInfo", function() end)
 			at = case.to
+			if case.swapped then held = "second" end
 			ns.button:GetScript("PreClick")(ns.button, "LeftButton", false)
 			assert.same({}, client.errors)
 			assert.equals(case.acts and 13262 or nil, attributes.spell)
 		end)
 	end
+	-- With a mouse the guard went at the first bag change, with the loot still on its way.
+	it("takes no press on a clam's slot until its loot is over, with a mouse", function()
+		local ns, bag = bagOfGreens({ loots = { 1 } }, { LootFrame = { IsShown = function() return true end } })
+		local attributes = {}
+		ns.toolkit.IsGamepadUI = function() return false end
+		ns.button.SetAttribute = function(_, key, value) attributes[key] = value end
+		ns.MarksOn = function() return true end
+		ns.TargetSlot = function() return 0, 1 end
+		local function Press()
+			ns.button:GetScript("PreClick")(ns.button, "LeftButton", false)
+			return attributes.type
+		end
+		assert.equals("item", Press())
+		client.Fire("LOOT_READY", true)
+		bag[1] = { itemID = 9, quality = 2 }
+		ns.MoveOn()
+		assert.is_nil(Press())
+		client.Fire("LOOT_CLOSED")
+		assert.equals("spell", Press())
+		assert.same({}, client.errors)
+	end)
 	-- A second press in the cast of the first went to the same item again.
 	it("casts nothing while a cast is running", function()
 		rawset(_G, "UnitCastingInfo", function() return "Disenchant" end)
@@ -1236,6 +1308,21 @@ insulate("takeover look", function()
 		nextFrame()
 		assert.equals(0, reads)
 	end)
+	-- A clam stayed dimmed after the bank had closed, and lit once it had opened, though the press knew better.
+	for _, event in ipairs({ "PLAYER_INTERACTION_MANAGER_FRAME_SHOW", "PLAYER_INTERACTION_MANAGER_FRAME_HIDE", "TRADE_SHOW", "TRADE_CLOSED" }) do
+		it("reads the marks again at " .. event, function()
+			local _, valid, _, _, ns, _, _, glowing = looks(false)
+			assert.is_true(glowing(valid))
+			rawset(_G, "EventRegistry", { RegisterCallback = function() end })
+			rawset(_G, "SmartNavigation", { RegisterCallback = function() end })
+			rawset(_G, "InCombatLockdown", function() return false end)
+			ns.InitMarks()
+			ns.ActionFor = function() end
+			client.Fire(event)
+			nextFrame()
+			assert.is_false(glowing(valid))
+		end)
+	end
 	-- Just after login a weapon had no quality yet, and stayed unmarked once it came.
 	it("waits for an item whose quality has not loaded", function()
 		local ns = load()

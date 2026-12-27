@@ -189,6 +189,9 @@ local function ActionFor(bag, slot)
 	if info.isLocked then
 		return nil, "item busy"
 	end
+	if C_Container.GetContainerItemEquipmentSetInfo(bag, slot) then
+		return nil, "in an equipment set"
+	end
 	-- The game's own bags offer Open for anything with loot in it (ContainerFrame.lua,
 	-- Gamepad_IsOpenItemButtonContextActionValid): a clam, a crate, a lockbox. A locked one has to be picked first.
 	if info.hasLoot or lockNeed then
@@ -199,6 +202,9 @@ local function ActionFor(bag, slot)
 			return nil, "item data not loaded"
 		end
 		if not locked then
+			if not info.hasLoot then
+				return nil, "no action for this item"
+			end
 			if WindowTakesItems() then
 				return nil, "a window would take the item"
 			end
@@ -217,9 +223,6 @@ local function ActionFor(bag, slot)
 		C_Item.GetItemInfo(itemID)
 		ns.awaited[itemID] = true
 		return nil, "item data not loaded"
-	end
-	if C_Container.GetContainerItemEquipmentSetInfo(bag, slot) then
-		return nil, "in an equipment set"
 	end
 	if lockNeed then
 		if known.pickLock and known.lockRank >= lockNeed then
