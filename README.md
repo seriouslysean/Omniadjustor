@@ -12,7 +12,7 @@ Taking too long when applying your skills? Omniadjustor picks the right one for 
 
 ## Features
 
-- Lights up items you can disenchant, unlock or comprehend
+- Lights up items you can disenchant, unlock, comprehend or open
 - Uses the right skill on the one you pick
 - Skips legendaries and your equipment sets
 - Works with a controller

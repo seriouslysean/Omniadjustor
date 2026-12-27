@@ -8,17 +8,21 @@ local COMPREHEND_SCROLL = 1296017
 local LOCKPICKING_SKILL = 633
 local COMPREHENSION_SKILL = 3012
 
--- Each action's mark color: the game's epic purple for Disenchant, the class colors for class spells.
+-- Each action's mark color: the game's epic purple for Disenchant, the class colors for class spells. Open has no spell or
+-- class. The warrior's tan is the one class color far from every quality border and every other mark, for color blind
+-- players too (docs/design.md, "Marks").
 ns.ACTIONS = {
 	disenchant = { type = "spell", value = DISENCHANT, color = ITEM_QUALITY_COLORS[Enum.ItemQuality.Epic].color },
 	pickLock = { type = "spell", value = PICK_LOCK, color = RAID_CLASS_COLORS.ROGUE },
 	comprehend = { type = "spell", value = COMPREHEND_SCROLL, color = RAID_CLASS_COLORS.MAGE },
+	-- Uses the item in its slot, so it has no value of its own. The icon is the game's cursor over loot.
+	open = { type = "item", color = RAID_CLASS_COLORS.WARRIOR, icon = "Interface\\Cursor\\LootAll" },
 }
 for key, action in pairs(ns.ACTIONS) do
 	action.key = key
 end
 
--- The actions in a fixed order, for lines a person reads.
+-- The spells' actions in a fixed order, for lines a person reads.
 ns.ACTION_KEYS = { "disenchant", "pickLock", "comprehend" }
 -- An item one of the player's spells is for, but the game, the player's skill or their options refuse. Its mark is
 -- the game's disabled grey, and nothing is cast on it.
@@ -56,6 +60,49 @@ function ns.NeverDisenchant(itemID)
 	return false
 end
 
+-- What a Disenchant press taught. The seed misses items (docs/design.md, "Seed tables"), so one the game refused is kept
+-- with the client build that refused it. A new build can change which items disenchant, so there it is tried again.
+-- The answer to a press comes at once, in seconds. Later, it may be to a Disenchant the player cast.
+local ANSWER_WAIT = 2
+local tried, triedAt
+function ns.TriedDisenchant(itemID)
+	tried, triedAt = itemID, GetTime()
+end
+
+local function Refused(itemID)
+	local refused = ns.db and ns.db.refused
+	return refused ~= nil and refused[itemID] ~= nil and refused[itemID] == select(2, GetBuildInfo())
+end
+ns.Refused = Refused
+
+-- The game sends its own text with no item, so the item is the last one pressed.
+function ns.GameError(_, message)
+	local itemID = tried
+	if not itemID or message ~= SPELL_FAILED_CANT_BE_DISENCHANTED then
+		return
+	end
+	tried = nil
+	if GetTime() - triedAt > ANSWER_WAIT then
+		return
+	end
+	ns.db.refused = ns.db.refused or {}
+	ns.db.refused[itemID] = select(2, GetBuildInfo())
+	ns.module.log.beta("disenchant refused", "item", itemID)
+	ns.RefreshItems()
+end
+
+-- A fishing pole is a tool, so it is never destroyed, on or put away. While one is on, the weapons, shield or held item it
+-- took the place of wait in the bags, and the game says of none that it was in use. All of them are left alone then.
+local HELD = { INVTYPE_SHIELD = true, INVTYPE_HOLDABLE = true }
+local function IsPole(class, subclass)
+	return class == Enum.ItemClass.Weapon and subclass == Enum.ItemWeaponSubclass.Fishingpole
+end
+
+local function PoleOn()
+	local itemID = GetInventoryItemID("player", INVSLOT_MAINHAND)
+	return itemID ~= nil and IsPole(select(6, C_Item.GetItemInfoInstant(itemID)))
+end
+
 -- What every item's answer shares: the player's spells and ranks, and the lockbox keys they hold and may use, lowest lock
 -- first. Read when an item first asks, and kept until ns.ForgetPlayer, so a pass over the bags reads it once.
 local player
@@ -65,6 +112,7 @@ end
 
 local function ReadPlayer()
 	player = { disenchant = Known(DISENCHANT), pickLock = Known(PICK_LOCK), comprehend = Known(COMPREHEND_SCROLL) }
+	player.poleOn = player.disenchant and PoleOn()
 	player.lockRank = player.pickLock and Rank(LOCKPICKING_SKILL) or 0
 	player.scrollRank = player.comprehend and Rank(COMPREHENSION_SKILL) or 0
 	return player
@@ -107,24 +155,96 @@ end
 -- Items refused only because their data had not loaded. Asking loads it, and Marks.lua reads the marks again as it comes.
 ns.awaited = {}
 
+-- Items read once with no lock on them, by the item itself. An open item never locks again, and each read builds its tooltip,
+-- 0.8 ms on the Deck (docs/design.md, "Marks"). A lockbox is read each time, so a read that came before its lock had loaded
+-- hides nothing for good.
+local unlocked = {}
+
+-- Whether a box is still locked, or nil while the game has not loaded it. The game marks a locked box as one with loot, as it
+-- does an open one (docs/design.md, "Items"). Only the tooltip's line tells them apart, the game's own word in the player's
+-- language (LOCKED).
+function ns.StillLocked(bag, slot)
+	local itemID, item = C_Container.GetContainerItemID(bag, slot), ns.ItemAt(bag, slot)
+	if unlocked[item] then
+		return false
+	end
+	local tooltip = C_Item.IsItemDataCachedByID(itemID) and C_TooltipInfo.GetBagItem(bag, slot)
+	if not tooltip then
+		return nil
+	end
+	for _, line in ipairs(tooltip.lines) do
+		if line.leftText == LOCKED then
+			return true
+		end
+	end
+	unlocked[item] = not ns.LOCKBOXES[itemID] or nil
+	return false
+end
+
+-- With one of these windows open the game sells, banks, mails or trades a used item (ContainerFrame.lua,
+-- ContainerFrameItemButton_OnClick). The guild bank's loads on first use.
+local TAKES_ITEMS = { "MerchantFrame", "BankFrame", "GuildBankFrame", "MailFrame", "TradeFrame" }
+local function WindowTakesItems()
+	for _, name in ipairs(TAKES_ITEMS) do
+		local frame = _G[name]
+		if frame and frame:IsShown() then
+			return true
+		end
+	end
+	return false
+end
+
 -- The action for the item in this slot, or nil and the reason. ns.GREYED and the reason for an item shown but
 -- refused. Equipment set items and items being moved are left alone.
 local function ActionFor(bag, slot)
-	-- The ID alone rules out most items, before the reads that make a table.
 	local itemID = C_Container.GetContainerItemID(bag, slot)
-	if not itemID then
+	local info = itemID and C_Container.GetContainerItemInfo(bag, slot)
+	if not info then
 		return nil, "empty slot"
 	end
 	local known = player or ReadPlayer()
 	local lockNeed, scrollNeed = ns.LOCKBOXES[itemID], ns.SCROLLS[itemID]
-	local levels = not lockNeed and not scrollNeed and known.disenchant
-		and ns.DISENCHANT_LEVELS[select(6, C_Item.GetItemInfoInstant(itemID))]
-	if not (lockNeed or scrollNeed or levels and not ns.NeverDisenchant(itemID)) then
+	local equips, _, class, subclass
+	if not lockNeed and not scrollNeed and known.disenchant then
+		equips, _, class, subclass = select(4, C_Item.GetItemInfoInstant(itemID))
+	end
+	local levels = class and ns.DISENCHANT_LEVELS[class]
+	if not (info.hasLoot or lockNeed or scrollNeed or levels and not ns.NeverDisenchant(itemID) and not Refused(itemID)) then
 		return nil, "no action for this item"
 	end
-	local info = C_Container.GetContainerItemInfo(bag, slot)
-	if not info or info.isLocked then
-		return nil, info and "item busy" or "empty slot"
+	if info.isLocked then
+		return nil, "item busy"
+	end
+	if C_Container.GetContainerItemEquipmentSetInfo(bag, slot) then
+		return nil, "in an equipment set"
+	end
+	if levels and IsPole(class, subclass) then
+		return nil, "a fishing pole"
+	end
+	if levels and known.poleOn and (class == Enum.ItemClass.Weapon or HELD[equips]) then
+		return nil, "may be put away for fishing"
+	end
+	-- The game's own bags offer Open for anything with loot in it (ContainerFrame.lua,
+	-- Gamepad_IsOpenItemButtonContextActionValid): a clam, a crate, a lockbox. A locked one has to be picked first.
+	if info.hasLoot or lockNeed then
+		local locked = ns.StillLocked(bag, slot)
+		if locked == nil then
+			C_Item.GetItemInfo(itemID)
+			ns.awaited[itemID] = true
+			return nil, "item data not loaded"
+		end
+		if not locked then
+			if not info.hasLoot then
+				return nil, "no action for this item"
+			end
+			if WindowTakesItems() then
+				return nil, "a window would take the item"
+			end
+			return ns.ACTIONS.open
+		end
+		if not lockNeed then
+			return nil, "locked, and not by a lock Pick Lock or a key opens"
+		end
 	end
 	local range = levels and levels[info.quality]
 	if levels and not range then
@@ -136,14 +256,7 @@ local function ActionFor(bag, slot)
 		ns.awaited[itemID] = true
 		return nil, "item data not loaded"
 	end
-	if C_Container.GetContainerItemEquipmentSetInfo(bag, slot) then
-		return nil, "in an equipment set"
-	end
 	if lockNeed then
-		-- An opened box can be looted, not picked again.
-		if info.hasLoot then
-			return nil, "box already open"
-		end
 		if known.pickLock and known.lockRank >= lockNeed then
 			return ns.ACTIONS.pickLock
 		end
@@ -193,14 +306,17 @@ function ns.ActionFor(bag, slot)
 	return ns.TestAction(bag, slot, reason)
 end
 
--- What the use key does on an item, by the game's own name and icon: the spell, or the key used on the box. Nothing for
--- a grey mark, which names no action, or a Test Marks stand-in, which has no spell.
+-- What the use key does on an item, by the game's own name and icon: the spell, the key used on the box, or Open. Nothing for
+-- a grey mark, which names no action. A Test Marks stand-in shows the action it stands in for.
 function ns.ActionLabel(action)
-	if not action or action.greyed or action.test then
+	if not action or action.greyed then
 		return
 	end
 	if action.itemID then
 		return C_Item.GetItemNameByID(action.itemID), C_Item.GetItemIconByID(action.itemID)
+	end
+	if action.key == "open" then
+		return CONTEXT_ACTION_LABEL_OPEN, action.icon
 	end
 	return C_Spell.GetSpellName(action.value), C_Spell.GetSpellTexture(action.value)
 end

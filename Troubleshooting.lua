@@ -37,6 +37,8 @@ table.insert(ns.commands, { action = "status", description = "Show your keys and
 -- question game error: what the game answered to a press that cast nothing
 -- question glow: whether a glow the player can't see has no size, or a loop that stopped or shows nothing
 -- question spell cast: whether a press cast its spell
+-- question loot closed: whether the bags kept the controller after loot, have it now, and need our help for it
+-- question next item: where the cursor went once an item was done, or why it did not go on
 -- Long enough for a press's cast to end, in seconds. The first cast after a press ends the wait.
 local PRESS_WAIT = 10
 local pressedAt
@@ -62,8 +64,14 @@ ns.workingEvents = {
 	end,
 }
 
--- Test Marks gives every item with no action a stand-in from its item class, in the real action's color, so the marks,
--- the takeover and where a click lands can be checked on any character. A stand-in casts nothing. Its press is logged.
+-- The moments the open test steps are about. The toolkit takes a screenshot of each, once a session.
+toolkit:PictureWhen(ns.module, {
+	{ "om-icon", "glow", icon = true },
+})
+
+-- Test Marks gives every item with no action a stand-in from its item class, with the real action's color, icon and
+-- tooltip line, so the marks, the takeover and where a click lands can be checked on any character. A stand-in casts
+-- nothing. Its press is logged.
 local STAND_INS = {
 	[Enum.ItemClass.Weapon] = "disenchant",
 	[Enum.ItemClass.Armor] = "disenchant",
@@ -73,7 +81,7 @@ local STAND_INS = {
 }
 local standIns = {}
 for class, key in pairs(STAND_INS) do
-	standIns[class] = { key = "test_" .. key, test = true, color = ns.ACTIONS[key].color }
+	standIns[class] = { key = "test_" .. key, test = true, value = ns.ACTIONS[key].value, color = ns.ACTIONS[key].color }
 end
 
 local function TestAction(bag, slot, reason)
@@ -99,8 +107,8 @@ ns.testMarksSection = { heading = "Working Build", place = "working", rows = {
 		tooltip = "Mark every item with no action in a stand-in action's color. A click casts nothing." },
 } }
 
--- Test Marks left on keeps its marks through a reload.
-function ns.StartTestMarks()
+function ns.StartTroubleshooting()
+	-- Test Marks left on keeps its marks through a reload.
 	if ns.options.testMarks then
 		ns.TestAction = TestAction
 	end

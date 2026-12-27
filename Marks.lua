@@ -140,7 +140,7 @@ end
 -- A collapsed bag's item buttons stay shown but are left out of the layout (ContainerFrame.lua, UpdateItemLayout). A bag's
 -- own button stays in it.
 local function ItemShown(itemButton)
-	return itemButton:IsVisible() and not (itemButton.buttonContext == ns.ITEM_CONTEXT and collapsed[itemButton:GetBagID()])
+	return itemButton:IsVisible() and not (ns.IsBagItem(itemButton) and collapsed[itemButton:GetBagID()])
 end
 
 local function PaintIcon(overlay, action)
@@ -235,6 +235,39 @@ local function Paint(itemButton, want)
 	end
 end
 
+-- The item a cast of ours works on fills with light, as Blizzard's action buttons do while their spell casts
+-- (ActionButtonCastingAnimFrameTemplate). Two of the template's scripts talk to an action button. They are replaced.
+-- The art is drawn for a 45 pixel button.
+local CAST_ART = 45
+local cast
+function ns.ShowCast(itemButton)
+	if not cast then
+		cast = CreateFrame("Frame", nil, holder, "ActionButtonCastingAnimFrameTemplate")
+		cast:SetFrameStrata(ns.ABOVE_BAGS)
+		cast:SetScript("OnHide", nil)
+		cast.EndBurst.FinishCastAnim:SetScript("OnFinished", function() cast:Hide() end)
+	end
+	cast.itemButton, cast.running = itemButton, true
+	cast:SetFrameLevel(itemButton:GetFrameLevel() + OVERLAY_LEVELS + 1)
+	cast:SetScale(itemButton:GetSize() / CAST_ART * itemButton:GetEffectiveScale() / holder:GetEffectiveScale())
+	cast:ClearAllPoints()
+	cast:SetPoint("CENTER", itemButton)
+	cast:Setup()
+	return cast
+end
+
+function ns.EndCast(landed)
+	if not (cast and cast.running) then
+		return
+	end
+	cast.running = false
+	if landed then
+		cast:FinishAnimAndPlayBurst()
+	else
+		cast:Hide()
+	end
+end
+
 local function HideHighlight(itemButton)
 	if takeover and itemButton.BagIndicator and not hiddenHighlights[itemButton] then
 		itemButton.BagIndicator:SetAlpha(0)
@@ -244,7 +277,8 @@ end
 
 local function MarkButton(itemButton)
 	HideHighlight(itemButton)
-	local want = ItemShown(itemButton) and (ns.MarkedAction(itemButton) or takeover and DIM) or nil
+	local want = ItemShown(itemButton) and (ns.MarkedAction(itemButton) or ns.HeldFor(itemButton:GetBagID(), itemButton:GetID())
+		or takeover and DIM) or nil
 	-- A grey item is dimmed, not marked, while the takeover is on.
 	if takeover and want and want ~= DIM and want.greyed then
 		want = DIM
@@ -306,7 +340,8 @@ function ns.LogGlow()
 		if action ~= DIM then
 			local glow = overlays[itemButton].Glow
 			ns.module.log.working("glow", "visible", glow:IsVisible(), "width", glow:GetWidth(),
-				"playing", glow.ProcLoop:IsPlaying(), "loop_alpha", (glow.ProcLoopFlipbook:GetAlpha()))
+				"playing", glow.ProcLoop:IsPlaying(), "loop_alpha", (glow.ProcLoopFlipbook:GetAlpha()),
+				"icon", overlays[itemButton].Icon:IsShown(), "test", action.test or false)
 			return
 		end
 	end
@@ -326,6 +361,9 @@ function ns.RefreshMarks()
 	end
 	DimBagButtons()
 	Sweep()
+	if cast and (fighting or not cast.itemButton:IsVisible()) then
+		ns.EndCast(false)
+	end
 	ns.PlaceClicker(ns.hovered)
 end
 ns.RefreshMarks = ns.toolkit:Timed(ns.module, "marks", ns.RefreshMarks)
@@ -365,6 +403,35 @@ function ns.AnyAction()
 		end
 	end
 	return false
+end
+
+-- Whether a comes before b as the bags show them: a higher row, or further left in the same one.
+local function Before(a, b)
+	local rows = a:GetTop() - b:GetTop()
+	if math.abs(rows) > 1 then
+		return rows > 0
+	end
+	return a:GetLeft() < b:GetLeft()
+end
+
+-- The next item the same action works on, past this one and then from the first. A mark means every rule and option
+-- allowed it.
+function ns.NextItem(from, key)
+	local after, first
+	for _, frame in ipairs(ShownBagFrames()) do
+		for _, itemButton in frame:EnumerateValidItems() do
+			local action = itemButton ~= from and ItemShown(itemButton) and ns.MarkedAction(itemButton)
+			if action and action.key == key then
+				if Before(from, itemButton) and (not after or Before(itemButton, after)) then
+					after = itemButton
+				end
+				if not first or Before(itemButton, first) then
+					first = itemButton
+				end
+			end
+		end
+	end
+	return after or first
 end
 
 function ns.MarksOn()
@@ -408,6 +475,7 @@ local Refresh = ns.toolkit:Coalesce(ns.module, function()
 	if marksOn then
 		wipe(actions)
 		ns.RefreshMarks()
+		ns.MoveOn()
 	end
 end, nil, "marks events")
 ns.RefreshItems = Refresh
@@ -461,6 +529,12 @@ function ns.InitMarks()
 	end, ns)
 	ns.toolkit:EventFrame(ns.module, { BAG_UPDATE_DELAYED = Refresh, SKILL_LINES_CHANGED = Refresh,
 		SPELLS_CHANGED = Refresh, EQUIPMENT_SETS_CHANGED = Refresh, ITEM_LOCK_CHANGED = Refresh,
+		-- A fishing pole put on or taken off (Actions.lua, PoleOn).
+		PLAYER_EQUIPMENT_CHANGED = Refresh,
+		-- Nothing opens beside a window that would take the item (Actions.lua, WindowTakesItems). These come as one opens or
+		-- closes, and no bag event has to (PlayerInteractionFrameManager.lua; TradeFrame.lua).
+		PLAYER_INTERACTION_MANAGER_FRAME_SHOW = Refresh, PLAYER_INTERACTION_MANAGER_FRAME_HIDE = Refresh,
+		TRADE_SHOW = Refresh, TRADE_CLOSED = Refresh,
 		-- The client loads items for anything that shows one. Only one the marks wait for changes them.
 		-- A failed load is not read again. Reading asks for it once more, and it would fail in a loop.
 		GET_ITEM_INFO_RECEIVED = function(itemID, success)
