@@ -91,6 +91,18 @@ function ns.GameError(_, message)
 	ns.RefreshItems()
 end
 
+-- A fishing pole is a tool, so it is never destroyed, on or put away. While one is on, the weapons, shield or held item it
+-- took the place of wait in the bags, and the game says of none that it was in use. All of them are left alone then.
+local HELD = { INVTYPE_SHIELD = true, INVTYPE_HOLDABLE = true }
+local function IsPole(class, subclass)
+	return class == Enum.ItemClass.Weapon and subclass == Enum.ItemWeaponSubclass.Fishingpole
+end
+
+local function PoleOn()
+	local itemID = GetInventoryItemID("player", INVSLOT_MAINHAND)
+	return itemID ~= nil and IsPole(select(6, C_Item.GetItemInfoInstant(itemID)))
+end
+
 -- What every item's answer shares: the player's spells and ranks, and the lockbox keys they hold and may use, lowest lock
 -- first. Read when an item first asks, and kept until ns.ForgetPlayer, so a pass over the bags reads it once.
 local player
@@ -100,6 +112,7 @@ end
 
 local function ReadPlayer()
 	player = { disenchant = Known(DISENCHANT), pickLock = Known(PICK_LOCK), comprehend = Known(COMPREHEND_SCROLL) }
+	player.poleOn = player.disenchant and PoleOn()
 	player.lockRank = player.pickLock and Rank(LOCKPICKING_SKILL) or 0
 	player.scrollRank = player.comprehend and Rank(COMPREHENSION_SKILL) or 0
 	return player
@@ -191,8 +204,11 @@ local function ActionFor(bag, slot)
 	end
 	local known = player or ReadPlayer()
 	local lockNeed, scrollNeed = ns.LOCKBOXES[itemID], ns.SCROLLS[itemID]
-	local levels = not lockNeed and not scrollNeed and known.disenchant
-		and ns.DISENCHANT_LEVELS[select(6, C_Item.GetItemInfoInstant(itemID))]
+	local equips, _, class, subclass
+	if not lockNeed and not scrollNeed and known.disenchant then
+		equips, _, class, subclass = select(4, C_Item.GetItemInfoInstant(itemID))
+	end
+	local levels = class and ns.DISENCHANT_LEVELS[class]
 	if not (info.hasLoot or lockNeed or scrollNeed or levels and not ns.NeverDisenchant(itemID) and not Refused(itemID)) then
 		return nil, "no action for this item"
 	end
@@ -201,6 +217,12 @@ local function ActionFor(bag, slot)
 	end
 	if C_Container.GetContainerItemEquipmentSetInfo(bag, slot) then
 		return nil, "in an equipment set"
+	end
+	if levels and IsPole(class, subclass) then
+		return nil, "a fishing pole"
+	end
+	if levels and known.poleOn and (class == Enum.ItemClass.Weapon or HELD[equips]) then
+		return nil, "may be put away for fishing"
 	end
 	-- The game's own bags offer Open for anything with loot in it (ContainerFrame.lua,
 	-- Gamepad_IsOpenItemButtonContextActionValid): a clam, a crate, a lockbox. A locked one has to be picked first.

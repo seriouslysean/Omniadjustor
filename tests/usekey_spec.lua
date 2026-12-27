@@ -18,6 +18,9 @@ end)
 local cvars = C_CVar
 rawset(cvars, "GetCVarBool", function() return false end)
 rawset(_G, "C_CVar", cvars)
+-- The game's numbers for the item kinds the addon names (ItemConstantsDocumentation.lua).
+rawset(Enum, "ItemClass", { Consumable = 0, Weapon = 2, Armor = 4, Recipe = 9, Questitem = 12, Miscellaneous = 15 })
+rawset(Enum, "ItemWeaponSubclass", { Fishingpole = 20 })
 rawset(_G, "NUM_TOTAL_BAG_FRAMES", 5)
 rawset(_G, "KEYRING_CONTAINER", -2)
 rawset(_G, "GamepadBagBar", { GetBagButton = function() end })
@@ -202,6 +205,9 @@ insulate("use key", function()
 	end)
 end)
 
+-- What the character holds: a fishing pole (item class 2, subclass 20) or a sword.
+local POLE, SWORD = 6256, 25
+
 -- The real ActionFor on one weapon in bag 0 slot 1 (a green of item level 20 unless the case says otherwise), on a
 -- character that knows Disenchant.
 local function disenchantPress(case)
@@ -216,8 +222,13 @@ local function disenchantPress(case)
 		GetContainerItemEquipmentSetInfo = function() return case.equipmentSet or false end,
 		GetContainerItemQuestInfo = function() return { isQuestItem = case.quest or false, questID = case.questID, isActive = false } end,
 	})
+	rawset(_G, "GetInventoryItemID", function(_, slot) return slot == INVSLOT_MAINHAND and (case.pole and POLE or SWORD) or nil end)
 	rawset(_G, "C_Item", {
-		GetItemInfoInstant = function() return 1, nil, nil, nil, nil, 2 end,
+		GetItemInfoInstant = function(itemID)
+			if itemID == POLE then return POLE, "", "", "INVTYPE_2HWEAPON", 1, 2, 20 end
+			if itemID == SWORD then return SWORD, "", "", "INVTYPE_WEAPON", 1, 2, 7 end
+			return itemID, "", "", case.worn or "INVTYPE_WEAPON", 1, case.class or 2, case.subclass or 7
+		end,
 		-- The client's return order. The item level is the 4th value, the item set the 16th.
 		GetItemInfo = function()
 			if case.unloaded then return nil end
@@ -439,6 +450,13 @@ insulate("Disenchant", function()
 		{ "refuses an item that starts a quest", questID = 7810 },
 		{ "refuses an item whose data has not loaded", unloaded = true },
 		{ "refuses an equipment set item with both options on", equipmentSet = true, allowEpics = true, allowItemSets = true },
+		-- The usual weapons wait in the bags while a fishing pole is on, and glowed there.
+		{ "refuses a weapon while a fishing pole is on", pole = true },
+		{ "refuses a two-handed weapon while a fishing pole is on", pole = true, worn = "INVTYPE_2HWEAPON", subclass = 8 },
+		{ "refuses a shield while a fishing pole is on", pole = true, class = 4, worn = "INVTYPE_SHIELD", subclass = 6 },
+		{ "refuses a held item while a fishing pole is on", pole = true, class = 4, worn = "INVTYPE_HOLDABLE", subclass = 0 },
+		{ "casts on other armor while a fishing pole is on", pole = true, class = 4, worn = "INVTYPE_CHEST", subclass = 1, spell = 13262 },
+		{ "refuses a fishing pole put away", worn = "INVTYPE_2HWEAPON", subclass = 20 },
 		{ "refuses a legendary with both options on", quality = 5, level = 60, allowEpics = true, allowItemSets = true },
 		{ "refuses an epic while Disenchant Epics is off", quality = 4, level = 60 },
 		{ "casts on an epic while Disenchant Epics is on", quality = 4, level = 60, allowEpics = true, spell = 13262 },
@@ -631,11 +649,47 @@ local function item(slot)
 		BagIndicator = { SetAlpha = function(self, alpha) self.alpha = alpha end } }
 end
 
-local function takeoverCase(case)
+-- Loads the addon and keeps what the takeover's own button asks of the client: the clicks it hears, and its attributes.
+local function loadClicker()
+	local real, clicks, attributes = CreateFrame, {}, {}
+	rawset(_G, "CreateFrame", function(kind, name, parent, template, ...)
+		local frame = real(kind, name, parent, template, ...)
+		if template == "SecureActionButtonTemplate" and not name then
+			frame.RegisterForClicks = function(_, ...)
+				for _, click in ipairs({ ... }) do clicks[click] = true end
+			end
+			frame.SetAttribute = function(_, key, value) attributes[key] = value end
+		end
+		return frame
+	end)
 	local ns = load()
+	rawset(_G, "CreateFrame", real)
+	return ns, clicks, attributes
+end
+
+-- One mouse click as the client sends it. The button gets only the halves it asked for, and the template acts on one of
+-- them (SecureTemplates.lua, SecureActionButton_OnClick). Returns what each half that acted had set.
+local function clickMouse(ns, clicks, attributes, whileHeld)
+	local acted = {}
+	for _, half in ipairs({ "LeftButtonDown", "LeftButtonUp" }) do
+		local down = half == "LeftButtonDown"
+		if clicks[half] then
+			ns.clicker:GetScript("PreClick")(ns.clicker, "LeftButton", down)
+			if down == attributes.useOnKeyDown and attributes.type then
+				acted[#acted + 1] = { type = attributes.type, spell = attributes.spell, ["target-bag"] = attributes["target-bag"],
+					["target-slot"] = attributes["target-slot"] }
+			end
+			ns.clicker:GetScript("PostClick")(ns.clicker, "LeftButton", down)
+		end
+		if down and whileHeld then whileHeld() end
+	end
+	return acted
+end
+
+local function takeoverCase(case)
+	local ns, clicks, attributes = loadClicker()
 	ns.options, ns.db = { takeoverToggle = case.toggle or false }, {}
-	local attributes, shown = {}, false
-	ns.clicker.SetAttribute = function(_, key, value) attributes[key] = value end
+	local shown = false
 	ns.clicker.Show = function() shown = true end
 	ns.clicker.Hide = function() shown = false end
 	ns.clicker.IsShown = function() return shown end
@@ -678,10 +732,14 @@ local function takeoverCase(case)
 		if case.reused then hovered.GetID = function() return 5 end end
 		-- Alt let go outside the game window sends no event.
 		if case.altLost then alt = false end
-		ns.clicker:GetScript("PreClick")(ns.clicker)
-		result.attributes = { type = attributes.type, spell = attributes.spell, ["target-bag"] = attributes["target-bag"],
-			["target-slot"] = attributes["target-slot"] }
-		ns.clicker:GetScript("PostClick")(ns.clicker)
+		local held = "first"
+		rawset(_G, "ItemLocation", { CreateFromBagAndSlot = function(_, _, slot) return slot end })
+		rawset(_G, "C_Item", { GetItemGUID = function(slot) return held .. slot end })
+		result.acted = clickMouse(ns, clicks, attributes, function()
+			if case.swapped then held = "second" end
+			if case.altLostHeld then alt = false end
+			result.onWhileHeld = ns.TakeoverOn()
+		end)
 		result.onAfterClick = ns.TakeoverOn()
 	end
 	keys(false, false)
@@ -713,39 +771,30 @@ insulate("takeover", function()
 	it("a click casts the valid item's action on that item", function()
 		local ns = load()
 		local result = takeoverCase({ action = ns.ACTIONS.disenchant })
-		assert.equals("spell", result.attributes.type)
-		assert.equals(ns.ACTIONS.disenchant.value, result.attributes.spell)
-		assert.equals(0, result.attributes["target-bag"])
-		assert.equals(3, result.attributes["target-slot"])
+		assert.same({ { type = "spell", spell = ns.ACTIONS.disenchant.value, ["target-bag"] = 0, ["target-slot"] = 3 } }, result.acted)
 	end)
 	-- Each row fails if a click casts on a slot the button no longer shows.
 	for _, case in ipairs({ { "a click after the bag closes casts nothing", { closed = true } },
 		{ "a click after the button moves to another slot casts nothing", { reused = true } },
+		-- The release acted on whatever item was in the slot by then.
+		{ "a click held while another item comes into the slot casts nothing", { swapped = true } },
+		{ "a click with Alt let go unseen while it is held casts nothing", { altLostHeld = true } },
 		{ "a click with Alt let go unseen casts nothing", { altLost = true } } }) do
 		it(case[1], function()
 			local ns = load()
 			case[2].action = ns.ACTIONS.disenchant
 			local result = takeoverCase(case[2])
-			assert.is_nil(result.attributes.type)
-			assert.is_nil(result.attributes["target-slot"])
-			-- A lost Alt also ends the takeover it left on.
-			assert.equals(not case[2].altLost, result.onAfterClick)
+			assert.same({}, client.errors)
+			assert.same({}, result.acted)
+			-- A lost Alt also ends the takeover it left on, once the click is over.
+			assert.is_true(result.onWhileHeld)
+			assert.equals(not (case[2].altLost or case[2].altLostHeld), result.onAfterClick)
 		end)
 	end
 	-- With Cast on Key Down on, the click destroyed the item on the press, with no sliding off to cancel.
 	it("a click acts on release, whatever Cast on Key Down says", function()
-		local real, clicks, attributes = CreateFrame, {}, {}
-		rawset(_G, "CreateFrame", function(kind, name, parent, template, ...)
-			local frame = real(kind, name, parent, template, ...)
-			if template == "SecureActionButtonTemplate" and not name then
-				frame.RegisterForClicks = function(_, ...) clicks = { ... } end
-				frame.SetAttribute = function(_, key, value) attributes[key] = value end
-			end
-			return frame
-		end)
-		load()
-		rawset(_G, "CreateFrame", real)
-		assert.same({ "LeftButtonUp" }, clicks)
+		local _, clicks, attributes = loadClicker()
+		assert.is_true(clicks.LeftButtonUp)
 		assert.is_false(attributes.useOnKeyDown)
 	end)
 	-- Each row fails if our button lies over an item the takeover must leave disabled, or the takeover starts where it must not.
@@ -1120,7 +1169,9 @@ insulate("next item", function()
 		{ "does nothing on release on another item", from = 1, to = 2 },
 		-- A green that came into the slot under a held key was disenchanted.
 		{ "does nothing on release once another item is in the slot", from = 1, to = 1, swapped = true },
-		{ "does nothing on release when the press began in a cast", from = 2, to = 2, casting = true } }) do
+		{ "does nothing on release when the press began in a cast", from = 2, to = 2, casting = true },
+		-- Nothing can be set in a fight, and the press was forgotten.
+		{ "does nothing on release when the press began in a fight", from = 1, to = 1, fight = true } }) do
 		it(case[1], function()
 			local ns, attributes, at = load(), {}, case.from
 			ns.button.SetAttribute = function(_, key, value) attributes[key] = value end
@@ -1133,8 +1184,10 @@ insulate("next item", function()
 			rawset(_G, "ItemLocation", { CreateFromBagAndSlot = function(_, _, slot) return slot end })
 			rawset(_G, "C_Item", { GetItemGUID = function(slot) return held .. slot end })
 			rawset(_G, "UnitCastingInfo", function() return case.casting and "Disenchant" or nil end)
+			rawset(_G, "InCombatLockdown", function() return case.fight or false end)
 			ns.button:GetScript("PreClick")(ns.button, "LeftButton", true)
 			ns.button:GetScript("PostClick")(ns.button, "LeftButton", true)
+			rawset(_G, "InCombatLockdown", function() return false end)
 			rawset(_G, "UnitCastingInfo", function() end)
 			at = case.to
 			if case.swapped then held = "second" end
@@ -1333,7 +1386,8 @@ insulate("takeover look", function()
 		assert.equals(0, reads)
 	end)
 	-- A clam stayed dimmed after the bank had closed, and lit once it had opened, though the press knew better.
-	for _, event in ipairs({ "PLAYER_INTERACTION_MANAGER_FRAME_SHOW", "PLAYER_INTERACTION_MANAGER_FRAME_HIDE", "TRADE_SHOW", "TRADE_CLOSED" }) do
+	for _, event in ipairs({ "PLAYER_INTERACTION_MANAGER_FRAME_SHOW", "PLAYER_INTERACTION_MANAGER_FRAME_HIDE", "TRADE_SHOW", "TRADE_CLOSED",
+		"PLAYER_EQUIPMENT_CHANGED" }) do
 		it("reads the marks again at " .. event, function()
 			local _, valid, _, _, ns, _, _, glowing = looks(false)
 			assert.is_true(glowing(valid))

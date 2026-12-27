@@ -73,6 +73,10 @@ end
 -- PostClick clears it. A later press never reuses an old target. In combat nothing is set.
 local function Prepare(self, bag, slot, down, via)
 	if InCombatLockdown() then
+		-- Let go after the fight, a press begun in it acts on nothing.
+		if down then
+			began[self] = false
+		end
 		return
 	end
 	Clear(self)
@@ -178,8 +182,9 @@ end)
 local clicker = CreateFrame("Button", nil, UIParent, "SecureActionButtonTemplate")
 -- On release, as Blizzard's bag buttons act (ContainerFrame.lua), so sliding off the item cancels the click. Without the
 -- attribute the template takes the player's Cast on Key Down setting (SecureTemplates.lua,
--- SecureActionButton_ShouldUseOnKeyDown), and a release does nothing.
-clicker:RegisterForClicks("LeftButtonUp")
+-- SecureActionButton_ShouldUseOnKeyDown), and a release does nothing. The press is heard too, only to know the item the click
+-- began on (Prepare). The template does nothing on it.
+clicker:RegisterForClicks("LeftButtonDown", "LeftButtonUp")
 clicker:SetAttribute("useOnKeyDown", false)
 clicker:Hide()
 ns.clicker = clicker
@@ -196,9 +201,9 @@ clicker:SetScript("PreClick", function(self, _, down)
 		and itemButton:GetID() == self.slot
 	Prepare(self, live and self.bag or nil, live and self.slot or nil, down, "takeover click")
 end)
-clicker:SetScript("PostClick", function(self)
+clicker:SetScript("PostClick", function(self, _, down)
 	PostClick(self)
-	if AltLost() then
+	if not down and AltLost() then
 		SetTakeover(false, "alt_up")
 	end
 end)

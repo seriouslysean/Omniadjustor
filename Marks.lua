@@ -529,6 +529,8 @@ function ns.InitMarks()
 	end, ns)
 	ns.toolkit:EventFrame(ns.module, { BAG_UPDATE_DELAYED = Refresh, SKILL_LINES_CHANGED = Refresh,
 		SPELLS_CHANGED = Refresh, EQUIPMENT_SETS_CHANGED = Refresh, ITEM_LOCK_CHANGED = Refresh,
+		-- A fishing pole put on or taken off (Actions.lua, PoleOn).
+		PLAYER_EQUIPMENT_CHANGED = Refresh,
 		-- Nothing opens beside a window that would take the item (Actions.lua, WindowTakesItems). These come as one opens or
 		-- closes, and no bag event has to (PlayerInteractionFrameManager.lua; TradeFrame.lua).
 		PLAYER_INTERACTION_MANAGER_FRAME_SHOW = Refresh, PLAYER_INTERACTION_MANAGER_FRAME_HIDE = Refresh,

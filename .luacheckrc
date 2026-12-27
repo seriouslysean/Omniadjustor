@@ -12,7 +12,7 @@ read_globals = {
 	"C_AddOns", "C_Container", "C_Item", "C_SkillInfo", "C_SpellBook", "bit", "ClearOverrideBindings",
 	"GamepadBagBar", "GamepadMode", "LootFrame", "UnitCastingInfo", "KEYRING_CONTAINER", "NUM_TOTAL_BAG_FRAMES",
 	"CreateFrame", "Enum", "EventRegistry", "EventUtil", "GetBindingKey",
-	"GetBuildInfo", "GetTime", "InCombatLockdown", "ContainerFrameCombinedBags", "ContainerFrameContainer",
+	"GetBuildInfo", "GetInventoryItemID", "GetTime", "INVSLOT_MAINHAND", "InCombatLockdown", "ContainerFrameCombinedBags", "ContainerFrameContainer",
 	"DISABLED_FONT_COLOR", "ITEM_QUALITY_COLORS", "LibStub", "RAID_CLASS_COLORS", "RegisterStateDriver", "ROLL_DISENCHANT", "RunNextFrame", "SecureActionButton_ShouldUseOnKeyDown", "SetOverrideBindingClick", "SPELL_FAILED_CANT_BE_DISENCHANTED", "SpellIsTargeting",
 	"SmartNavigation", "UIParent", "UnitClassBase", "UnitLevel", "wipe",
 }
