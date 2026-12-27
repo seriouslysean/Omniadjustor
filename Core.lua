@@ -26,16 +26,22 @@ _G["BINDING_NAME_" .. ns.MARKS_BINDING] = L["Toggle Usable Items"]
 -- The mouse button names the right stick, X and Y click the marks button with.
 local TAKEOVER_CLICK, BLOCKED_CLICK = "Takeover", "Blocked"
 
--- Blizzard's own mark on a bag item button, the one its gamepad footer reads (ContainerFrame.xml, buttonContext). Bag
--- buttons, the bag bar's included, carry the other.
-ns.ITEM_CONTEXT = "ButtonContext_ContainerFrameItemButton"
+-- Blizzard's own marks on a bag item button, the ones its gamepad footer reads (buttonContext). ContainerFrame.xml has
+-- the first up to client 1.60.1, ItemButtonTemplate.xml the second from 1.60.2. Bag buttons, the bag bar's included, carry
+-- BAG_CONTEXT.
+local ITEM_CONTEXTS = { ButtonContext_ContainerFrameItemButton = true, ButtonContext_ItemButton = true }
 local BAG_CONTEXT = "ButtonContext_OpenBagDropdownSettings"
+
+-- The second is on bank and guild bank items too. Of the buttons with a mark above, only a bag's has IsExtended
+-- (ContainerFrameItemButtonMixin). A forbidden button, as in the trade window, raises on any other method.
+function ns.IsBagItem(button)
+	return button and not button:IsForbidden() and ITEM_CONTEXTS[button.buttonContext] and button.IsExtended ~= nil or false
+end
 
 -- The bag slot the player means: the gamepad cursor's item, else the item under the mouse.
 function ns.TargetSlot()
 	local button = toolkit.IsGamepadUI() and SmartNavigation:GetCurrentButton() or ns.hovered
-	-- The cursor can land on a button the game forbids to addons, as in the trade window. Any other method on one raises.
-	if button and not button:IsForbidden() and button.buttonContext == ns.ITEM_CONTEXT and button:IsVisible() then
+	if ns.IsBagItem(button) and button:IsVisible() then
 		return button:GetBagID(), button:GetID(), button
 	end
 end
@@ -210,7 +216,7 @@ local function TooltipItem(owner)
 	if owner == clicker then
 		return clicker.itemButton
 	end
-	if owner and not owner:IsForbidden() and owner.buttonContext == ns.ITEM_CONTEXT then
+	if ns.IsBagItem(owner) then
 		return owner
 	end
 end
@@ -393,7 +399,8 @@ function ApplyBindings(retake)
 	end
 	local pad = "none"
 	local context = toolkit.IsGamepadUI() and SmartNavigation:GetCurrentButtonContext()
-	if (context == ns.ITEM_CONTEXT or context == BAG_CONTEXT) and ns.BagsOpen() and not vendorOpen then
+	local inBags = context == BAG_CONTEXT or context and ns.IsBagItem(SmartNavigation:GetCurrentButton())
+	if inBags and ns.BagsOpen() and not vendorOpen then
 		pad = ns.TakeoverOn() and not OnPortrait() and "takeover" or "bags"
 	end
 	if pad ~= padState then

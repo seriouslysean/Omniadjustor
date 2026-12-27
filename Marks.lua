@@ -140,7 +140,7 @@ end
 -- A collapsed bag's item buttons stay shown but are left out of the layout (ContainerFrame.lua, UpdateItemLayout). A bag's
 -- own button stays in it.
 local function ItemShown(itemButton)
-	return itemButton:IsVisible() and not (itemButton.buttonContext == ns.ITEM_CONTEXT and collapsed[itemButton:GetBagID()])
+	return itemButton:IsVisible() and not (ns.IsBagItem(itemButton) and collapsed[itemButton:GetBagID()])
 end
 
 local function PaintIcon(overlay, action)

@@ -430,7 +430,9 @@ insulate("pad keys", function()
 		local footer = { Refresh = function() end }
 		-- The cursor's button, the bag frame's portrait or another, by its parent.
 		local frame = {}
-		local current = { IsForbidden = function() return false end, GetParent = function() return frame end }
+		local current = { buttonContext = case.context, IsForbidden = function() return false end, GetParent = function() return frame end,
+			IsVisible = function() return true end, GetBagID = function() return 0 end, GetID = function() return 1 end,
+			IsExtended = not case.bank and function() return false end or nil }
 		if case.portrait then frame.PortraitButton = current end
 		for name, value in pairs({
 			SetOverrideBindingClick = function() called[#called + 1] = "SetOverrideBindingClick" end,
@@ -476,6 +478,9 @@ insulate("pad keys", function()
 			pad = "bags" },
 		-- Another window beside the bags may bind the right stick press itself.
 		{ "leave both to Blizzard outside the bags", context = nil, takeover = true, pad = "none" },
+		-- From client 1.60.2 a bank item carries the same mark as a bag item.
+		{ "leave a bank item to Blizzard in the takeover", context = "ButtonContext_ItemButton", bank = true, takeover = true,
+			pad = "none" },
 		-- A vendor's bags belong to the module that sells.
 		{ "leave every key to Blizzard while a vendor is open", context = ITEM, vendor = true, pad = "none" },
 	}) do
@@ -563,6 +568,7 @@ end)
 -- Ctrl and Alt together), and a left click on a valid item acts on it.
 local function item(slot)
 	return { buttonContext = "ButtonContext_ContainerFrameItemButton", IsForbidden = function() return false end,
+		IsExtended = function() return false end,
 		IsVisible = function() return true end, GetBagID = function() return 0 end, GetID = function() return slot end,
 		GetFrameStrata = function() return "MEDIUM" end, GetFrameLevel = function() return 1 end,
 		GetSize = function() return 37, 37 end, GetEffectiveScale = function() return 1 end,
@@ -1297,10 +1303,14 @@ insulate("takeover look", function()
 	end)
 end)
 
--- The trade window's buttons are forbidden to addons, and a bag button has a bag but no slot. Neither is a target.
+-- The trade window's buttons are forbidden to addons, a bag button has a bag but no slot, and a bank item is no bag item.
+-- None is a target.
 insulate("target slot", function()
 	for _, case in ipairs({
 		{ "is the gamepad cursor's bag item", {}, 3 },
+		-- Client 1.60.2 marks a bag item by another name, and no key found an item there.
+		{ "is the gamepad cursor's bag item by client 1.60.2's mark", { buttonContext = "ButtonContext_ItemButton" }, 3 },
+		{ "is nothing on a bank item with the same mark", { buttonContext = "ButtonContext_ItemButton", bank = true }, nil },
 		{ "is nothing on a forbidden button", { forbidden = true }, nil },
 		{ "is nothing on a bag button", { buttonContext = "ButtonContext_OpenBagDropdownSettings" }, nil },
 	}) do
@@ -1308,6 +1318,7 @@ insulate("target slot", function()
 			local ns = load()
 			local button = item(3)
 			for key, value in pairs(case[2]) do button[key] = value end
+			if case[2].bank then button.IsExtended = nil end
 			if case[2].forbidden then
 				-- Any method but IsForbidden raises on a forbidden button.
 				button.IsForbidden = function() return true end
