@@ -516,16 +516,6 @@ local function BagsHaveController(manager)
 	return manager.isUIFocused and manager:GetActiveFrame() == ContainerFrameCombinedBags
 end
 
--- A vendor window closed on its Buyback tab goes on with each bag change, and puts the cursor on the first button of the
--- frame that has it, the portrait in the bags (MerchantFrame.lua, MerchantFrame_UpdateBuybackInfo). The takeover puts it
--- back where it was. cursorWas is the button before the last SelectButton call, one that changed nothing included.
-local cursorAt, cursorWas
-local function KeepCursor()
-	if cursorWas ~= cursorAt and ns.TakeoverOn() and BagsHaveController(GamepadMode.FrameControlsManager) then
-		SmartNavigation:SetTargetButtonForFrame(ContainerFrameCombinedBags, cursorWas)
-	end
-end
-
 -- Blizzard tells of each change of focus. One with the loot window still open is the player's own, as to walk off or to go
 -- back to the bags, and it stays.
 local function FocusChanged()
@@ -630,7 +620,6 @@ events = toolkit:EventFrame(ns.module, {
 		EventRegistry:RegisterCallback("ContainerFrame.CloseBag", Later, events)
 		-- Every cursor move goes through SelectButton, separate bags included, which have no footer.
 		hooksecurefunc(SmartNavigation, "SelectButton", function()
-			cursorWas, cursorAt = cursorAt, SmartNavigation:GetCurrentButton()
 			HookFooter()
 			ApplyBindings()
 			if acted and ns.TargetSlot() then
@@ -642,7 +631,6 @@ events = toolkit:EventFrame(ns.module, {
 				ns.RefreshItems()
 			end
 		end)
-		hooksecurefunc(SmartNavigation, "SelectTopLeftButton", KeepCursor)
 		EventRegistry:RegisterCallback("LootFrame.Hide", LootClosed, events)
 		EventRegistry:RegisterCallback("Gamepad.RefreshFrameFocus", FocusChanged, events)
 	end,
