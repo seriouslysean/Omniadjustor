@@ -154,8 +154,9 @@ local SetTakeover, ApplyBindings, OnPortrait
 
 -- A vendor opens the bags for selling, so the bags are another module's then and the takeover stays out.
 local vendorOpen = false
--- Closed on Buyback, the vendor window took the controller's cursor off the bag items with every bag change.
-toolkit:QuietVendor(ns.module, toolkit.IsGamepadUI)
+-- Closed on Buyback, the vendor window took the controller's cursor off the bag items with every bag change. Wanted in
+-- either style, since the toolkit asks only as the window closes and the player may go over to the controller after.
+toolkit:QuietVendor(ns.module, function() return true end)
 
 -- The marks key needs no secure action. Showing marks is plain UI. The right stick clicks the same button with its own
 -- button name, so the takeover needs no global of its own.

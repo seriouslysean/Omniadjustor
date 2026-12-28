@@ -1846,8 +1846,8 @@ end)
 
 -- A vendor window closed on Buyback goes on redrawing, and each redraw took the cursor off the bag items.
 insulate("a vendor window that has closed", function()
-	for _, case in ipairs({ { "hears no bag change on a controller", gamepad = true, hears = {} },
-		{ "is left alone with a mouse", hears = { BAG_UPDATE = true, UNIT_INVENTORY_CHANGED = true } } }) do
+	-- Closed with a mouse, it took the cursor once the player went over to the controller.
+	for _, case in ipairs({ { "hears no bag change on a controller", gamepad = true }, { "hears none when it closed with a mouse" } }) do
 		it(case[1], function()
 			local scripts, events = {}, { BAG_UPDATE = true, UNIT_INVENTORY_CHANGED = true }
 			local window = { IsShown = function() return false end,
@@ -1863,7 +1863,7 @@ insulate("a vendor window that has closed", function()
 			rawset(_G, "LibStub", nil)
 			load()
 			if scripts.OnHide then scripts.OnHide(window) end
-			assert.same(case.hears, events)
+			assert.same({}, events)
 			if scripts.OnShow then scripts.OnShow(window) end
 			rawset(_G, "MerchantFrame", kept)
 			assert.same({ BAG_UPDATE = true, UNIT_INVENTORY_CHANGED = true }, events)
