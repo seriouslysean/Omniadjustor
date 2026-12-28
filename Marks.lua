@@ -373,6 +373,7 @@ function ns.SelectionChanged()
 		Select((select(3, ns.TargetSlot())))
 	end
 end
+ns.SelectionChanged = ns.toolkit:Timed(ns.module, "glow moved", ns.SelectionChanged)
 
 function ns.ToggleMarks()
 	if fighting then

@@ -250,7 +250,7 @@ function ns.AddActionLine(tooltip)
 		GameTooltip_AddInstructionLine(tooltip, (action.itemID and L["<Click to Use %s>"] or L["<Click to %s>"]):format(name))
 	end
 end
-TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, ns.AddActionLine)
+TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, toolkit:Timed(ns.module, "tooltip line", ns.AddActionLine))
 clicker:SetScript("OnLeave", function(self)
 	GameTooltip:Hide()
 	-- Leaving ours is leaving the item. Blizzard's button never heard the mouse go.
