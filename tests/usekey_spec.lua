@@ -1524,9 +1524,9 @@ insulate("interface switch", function()
 end)
 
 -- Right after a login the items' data was still on its way, so no item had an action, and Alt or the right stick did nothing.
--- One green sword in the bag, through the real rules. Its data comes after the case's own events.
+-- One green sword in the bag, or two, through the real rules. The last one's data comes after the case's own events.
 insulate("asked for while the items load", function()
-	local LATER = 26
+	local LATER, FAILED = 26, 27
 	local function started(case)
 		local named, callbacks, loaded, open, alt, ctrl = {}, {}, {}, true, false, false
 		local real = CreateFrame
@@ -1537,7 +1537,7 @@ insulate("asked for while the items load", function()
 		end)
 		local ns = load()
 		rawset(_G, "CreateFrame", real)
-		local itemID, fight = SWORD, false
+		local bag, fight = { SWORD, case.two and LATER or nil }, false
 		for name, value in pairs({
 			EventRegistry = { RegisterCallback = function(_, event, fn)
 				local before = callbacks[event]
@@ -1548,10 +1548,13 @@ insulate("asked for while the items load", function()
 			InCombatLockdown = function() return fight end,
 			IsAltKeyDown = function() return alt end,
 			IsControlKeyDown = function() return ctrl end,
-			ContainerFrameCombinedBags = { IsShown = function() return open end, EnumerateValidItems = function() return ipairs({ item(1) }) end },
+			ContainerFrameCombinedBags = { IsShown = function() return open end, EnumerateValidItems = function() return ipairs({ item(1), item(2) }) end },
 			ContainerFrameContainer = { ContainerFrames = {} },
-			C_Container = { GetContainerItemID = function() return itemID end,
-				GetContainerItemInfo = function() return { itemID = itemID, quality = case.gray and itemID == SWORD and loaded[SWORD] and 0 or 2 } end,
+			C_Container = { GetContainerItemID = function(_, slot) return bag[slot] end,
+				GetContainerItemInfo = function(_, slot)
+					local itemID = bag[slot]
+					return itemID and { itemID = itemID, quality = case.gray and itemID == SWORD and loaded[SWORD] and 0 or 2 }
+				end,
 				GetContainerItemEquipmentSetInfo = function() return false end,
 				GetContainerItemQuestInfo = function() return {} end },
 			C_Item = { GetItemInfoInstant = function() return 1, nil, nil, "INVTYPE_WEAPON", nil, 2, 7 end,
@@ -1583,12 +1586,21 @@ insulate("asked for while the items load", function()
 			-- The first item came and had no action, then another takes its slot and the marks key asks for its data.
 			otherItem = function()
 				Load(SWORD)
-				itemID = LATER
+				bag[1] = LATER
 				ns.ActionFor(0, 1)
 			end,
+			firstLoads = function() Load(SWORD) end,
+			press = function() named[ns.MARKS_BUTTON_NAME]:GetScript("OnClick")(named[ns.MARKS_BUTTON_NAME], "Takeover", true) end,
 		}
+		-- An item the game failed to load, gone from the bag since.
+		if case.failed then
+			bag[1] = FAILED
+			ns.ActionFor(0, 1)
+			client.Fire("GET_ITEM_INFO_RECEIVED", FAILED, false)
+			bag[1] = SWORD
+		end
 		if case.gamepad then
-			named[ns.MARKS_BUTTON_NAME]:GetScript("OnClick")(named[ns.MARKS_BUTTON_NAME], "Takeover", true)
+			steps.press()
 		else
 			alt = true
 			client.Fire("MODIFIER_STATE_CHANGED", "LALT", 1)
@@ -1603,7 +1615,7 @@ insulate("asked for while the items load", function()
 		assert.is_false(ns.TakeoverOn())
 		for _, step in ipairs(case) do if steps[step] then steps[step]() end end
 		assert.is_false(ns.TakeoverOn())
-		Load(itemID)
+		Load(bag[#bag])
 		assert.same({}, client.errors)
 		return ns.TakeoverOn()
 	end
@@ -1611,6 +1623,9 @@ insulate("asked for while the items load", function()
 		{ "starts as they come, with Alt still held", on = true },
 		{ "starts as they come, after a right stick press", gamepad = true, on = true },
 		{ "starts as they come, with Press to Toggle", toggle = true, on = true },
+		{ "starts as they come, one after the other", "firstLoads", gamepad = true, gray = true, two = true, on = true },
+		-- Nothing had happened yet, so a second press asks again.
+		{ "starts as they come, after a second press", "press", gamepad = true, on = true },
 		-- The bags would have gone dark long after the player had moved on.
 		{ "stays off with Alt let go", "altUp" },
 		{ "stays off with Alt let go unseen", "altLost" },
@@ -1620,6 +1635,7 @@ insulate("asked for while the items load", function()
 		{ "stays off after a fight", "fight", gamepad = true },
 		{ "stays off after a switch of style", "style", gamepad = true },
 		{ "stays off for an item that comes later, once the first had no action", "otherItem", gamepad = true, gray = true },
+		{ "stays off for one that comes later, with a failed load before", "otherItem", gamepad = true, gray = true, failed = true },
 	}) do
 		it(case[1], function() assert.equals(case.on or false, started(case)) end)
 	end

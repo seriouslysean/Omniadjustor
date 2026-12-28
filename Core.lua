@@ -306,9 +306,12 @@ function SetTakeover(on, reason)
 	if on and (InCombatLockdown() or vendorOpen or not ns.BagsOpen()) then
 		return
 	end
-	if on and not ns.AnyAction() then
-		asked = next(ns.awaited) ~= nil
-		return
+	if on then
+		local any, loading = ns.AnyAction()
+		if not any then
+			asked = loading
+			return
+		end
 	end
 	ns.MarkTakeover(on)
 	acted, castSpell = nil, nil

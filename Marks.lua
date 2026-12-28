@@ -390,19 +390,21 @@ function ns.ToggleMarks()
 end
 
 -- Whether any item in the open bags has an action now, so Alt starts no takeover where every slot would be dimmed.
--- Its answers are kept for the pass that starts the takeover.
+-- Its answers are kept for the pass that starts the takeover. With none, also whether an item in them is still loading.
 function ns.AnyAction()
 	wipe(actions)
 	ReadShared()
+	local loading = false
 	for _, frame in ipairs(ShownBagFrames()) do
 		for _, itemButton in frame:EnumerateValidItems() do
 			local action = ItemShown(itemButton) and ns.MarkedAction(itemButton)
 			if action and not action.greyed then
 				return true
 			end
+			loading = loading or ns.awaited[C_Container.GetContainerItemID(itemButton:GetBagID(), itemButton:GetID())] or false
 		end
 	end
-	return false
+	return false, loading
 end
 
 -- Whether a comes before b as the bags show them: a higher row, or further left in the same one.
