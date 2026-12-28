@@ -1,5 +1,6 @@
 -- What the use key does to one bag item, decided from IDs: the item's class and quality, the seed tables
--- and the player's known spells and skill ranks. Nothing reads item names or tooltip text.
+-- and the player's known spells and skill ranks. No item is told by its name or tooltip text. One state is read from a
+-- tooltip, whether a box is still locked (StillLocked).
 local _, ns = ...
 
 local DISENCHANT = 13262
