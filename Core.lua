@@ -154,6 +154,8 @@ local SetTakeover, ApplyBindings, OnPortrait
 
 -- A vendor opens the bags for selling, so the bags are another module's then and the takeover stays out.
 local vendorOpen = false
+-- Closed on Buyback, the vendor window took the controller's cursor off the bag items with every bag change.
+toolkit:QuietVendor(ns.module, toolkit.IsGamepadUI)
 
 -- The marks key needs no secure action. Showing marks is plain UI. The right stick clicks the same button with its own
 -- button name, so the takeover needs no global of its own.
@@ -332,8 +334,8 @@ function SetTakeover(on, reason)
 	ApplyBindings()
 end
 
--- Hold: the takeover lasts while Alt is held. Press to Toggle: Ctrl and Alt down together switch it, once until both
--- are released, so holding them never flickers it.
+-- Hold: the takeover lasts while Alt is held. Press to Toggle: Ctrl and Alt down together switch it, once until either
+-- is released, so holding them never flickers it. Waiting for both would lose a press after one let go unseen.
 local comboDown = false
 local function ModifiersChanged()
 	-- Controller style presses the right stick instead. A controller has no mouse to click the item with.

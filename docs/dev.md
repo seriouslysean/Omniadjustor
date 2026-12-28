@@ -3,7 +3,7 @@
 ## Setup
 
 - Copy the working build into the Mac's game with `scripts/deploy-mac`, then `/reload`. Never link the repository into the game folder.
-- Turn on the pre-push hook once per clone with `git config core.hooksPath .githooks`, unless the machine's own pre-push hook already runs `scripts/check`.
+- A pre-push hook in the machine's own git config runs `scripts/check` at each push. Run it by hand first where there is none.
 - Run checks on PUC Lua 5.1, built by the toolkit's `tools/setup-lua.sh`.
 
 ## Checks
