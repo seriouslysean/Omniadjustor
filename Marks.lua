@@ -541,6 +541,7 @@ function ns.InitMarks()
 			if success and ns.awaited[itemID] then
 				ns.awaited[itemID] = nil
 				Refresh()
+				ns.ItemLoaded()
 			end
 		end,
 		-- Blizzard's colorblind mode turned on or off shows or hides the marks' icons.

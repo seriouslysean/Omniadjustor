@@ -295,11 +295,19 @@ function ns.ClickerOver(itemButton)
 	return clicker:IsShown() and clicker.itemButton == itemButton
 end
 
+-- Asked for before the items' data had come, when no item has an action yet. Any later start or end forgets it.
+local asked = false
+
 function SetTakeover(on, reason)
+	asked = false
 	if on == ns.TakeoverOn() then
 		return
 	end
-	if on and (InCombatLockdown() or vendorOpen or not ns.BagsOpen() or not ns.AnyAction()) then
+	if on and (InCombatLockdown() or vendorOpen or not ns.BagsOpen()) then
+		return
+	end
+	if on and not ns.AnyAction() then
+		asked = next(ns.awaited) ~= nil
 		return
 	end
 	ns.MarkTakeover(on)
@@ -336,6 +344,13 @@ local function ModifiersChanged()
 		SetTakeover(IsAltKeyDown())
 	end
 end
+
+-- An item's data came, once for a burst. Alt may have been let go with no event for it.
+ns.ItemLoaded = toolkit:Coalesce(ns.module, function()
+	if asked then
+		SetTakeover(toolkit.IsGamepadUI() or ns.options.takeoverToggle or IsAltKeyDown(), "items_loaded")
+	end
+end, nil, "items loaded")
 
 -- Overrides belong to this frame, so clearing them never touches another addon's. A binding call fires UPDATE_BINDINGS
 -- inside the code that made it (KeyBindingsDocumentation.lua, SynchronousEvent), so addon code only sets state-pad and
