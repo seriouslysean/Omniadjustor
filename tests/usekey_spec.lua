@@ -1523,6 +1523,124 @@ insulate("interface switch", function()
 	end)
 end)
 
+-- Right after a login the items' data was still on its way, so no item had an action, and Alt or the right stick did nothing.
+-- One green sword in the bag, or two, through the real rules. The last one's data comes after the case's own events.
+insulate("asked for while the items load", function()
+	local LATER, FAILED = 26, 27
+	local function started(case)
+		local named, callbacks, loaded, open, alt, ctrl = {}, {}, {}, true, false, false
+		local real = CreateFrame
+		rawset(_G, "CreateFrame", function(kind, name, ...)
+			local frame = real(kind, name, ...)
+			if name then named[name] = frame end
+			return frame
+		end)
+		local ns = load()
+		rawset(_G, "CreateFrame", real)
+		local bag, fight = { SWORD, case.two and LATER or nil }, false
+		for name, value in pairs({
+			EventRegistry = { RegisterCallback = function(_, event, fn)
+				local before = callbacks[event]
+				callbacks[event] = function(...) if before then before(...) end fn(...) end
+			end },
+			SmartNavigation = { RegisterCallback = function() end, GetCurrentButton = function() end, GetCurrentButtonContext = function() end },
+			hooksecurefunc = function() end,
+			InCombatLockdown = function() return fight end,
+			IsAltKeyDown = function() return alt end,
+			IsControlKeyDown = function() return ctrl end,
+			ContainerFrameCombinedBags = { IsShown = function() return open end, EnumerateValidItems = function() return ipairs({ item(1), item(2) }) end },
+			ContainerFrameContainer = { ContainerFrames = {} },
+			C_Container = { GetContainerItemID = function(_, slot) return bag[slot] end,
+				GetContainerItemInfo = function(_, slot)
+					local itemID = bag[slot]
+					return itemID and { itemID = itemID, quality = case.gray and itemID == SWORD and loaded[SWORD] and 0 or 2 }
+				end,
+				GetContainerItemEquipmentSetInfo = function() return false end,
+				GetContainerItemQuestInfo = function() return {} end },
+			C_Item = { GetItemInfoInstant = function() return 1, nil, nil, "INVTYPE_WEAPON", nil, 2, 7 end,
+				GetItemInfo = function(id)
+					if loaded[id] then return "name", "link", 2, 20, 1, "", "", 1, "", 1, 1, 2, 7, 1, 0, nil, false, "" end
+				end },
+			C_SpellBook = { IsSpellKnown = function(id) return id == ns.ACTIONS.disenchant.value end },
+		}) do rawset(_G, name, value) end
+		ns.db, ns.options, ns.RefreshMarks = {}, { takeoverToggle = case.toggle or false }, function() end
+		client.Fire("PLAYER_LOGIN")
+		ns.toolkit.IsGamepadUI = function() return case.gamepad or false end
+		local function Load(id)
+			loaded[id] = true
+			client.Fire("GET_ITEM_INFO_RECEIVED", id, true)
+			nextFrame()
+		end
+		local steps = {
+			bagsClose = function() open = false callbacks["ContainerFrame.CloseBag"]() nextFrame() end,
+			bagsOpen = function() open = true callbacks["ContainerFrame.OpenBag"]() nextFrame() end,
+			altUp = function() alt = false client.Fire("MODIFIER_STATE_CHANGED", "LALT", 0) end,
+			-- Let go outside the game window, with no event for it.
+			altLost = function() alt = false end,
+			vendor = function() client.Fire("MERCHANT_SHOW") client.Fire("MERCHANT_CLOSED") end,
+			fight = function()
+				fight = true client.Fire("PLAYER_REGEN_DISABLED")
+				fight = false client.Fire("PLAYER_REGEN_ENABLED")
+			end,
+			style = function() client.Fire("INPUT_DEVICE_INTERFACE_TRANSITION") nextFrame() end,
+			-- The first item came and had no action, then another takes its slot and the marks key asks for its data.
+			otherItem = function()
+				Load(SWORD)
+				bag[1] = LATER
+				ns.ActionFor(0, 1)
+			end,
+			firstLoads = function() Load(SWORD) end,
+			press = function() named[ns.MARKS_BUTTON_NAME]:GetScript("OnClick")(named[ns.MARKS_BUTTON_NAME], "Takeover", true) end,
+		}
+		-- An item the game failed to load, gone from the bag since.
+		if case.failed then
+			bag[1] = FAILED
+			ns.ActionFor(0, 1)
+			client.Fire("GET_ITEM_INFO_RECEIVED", FAILED, false)
+			bag[1] = SWORD
+		end
+		if case.gamepad then
+			steps.press()
+		else
+			alt = true
+			client.Fire("MODIFIER_STATE_CHANGED", "LALT", 1)
+			if case.toggle then
+				ctrl = true
+				client.Fire("MODIFIER_STATE_CHANGED", "LCTRL", 1)
+				alt, ctrl = false, false
+				client.Fire("MODIFIER_STATE_CHANGED", "LALT", 0)
+				client.Fire("MODIFIER_STATE_CHANGED", "LCTRL", 0)
+			end
+		end
+		assert.is_false(ns.TakeoverOn())
+		for _, step in ipairs(case) do if steps[step] then steps[step]() end end
+		assert.is_false(ns.TakeoverOn())
+		Load(bag[#bag])
+		assert.same({}, client.errors)
+		return ns.TakeoverOn()
+	end
+	for _, case in ipairs({
+		{ "starts as they come, with Alt still held", on = true },
+		{ "starts as they come, after a right stick press", gamepad = true, on = true },
+		{ "starts as they come, with Press to Toggle", toggle = true, on = true },
+		{ "starts as they come, one after the other", "firstLoads", gamepad = true, gray = true, two = true, on = true },
+		-- Nothing had happened yet, so a second press asks again.
+		{ "starts as they come, after a second press", "press", gamepad = true, on = true },
+		-- The bags would have gone dark long after the player had moved on.
+		{ "stays off with Alt let go", "altUp" },
+		{ "stays off with Alt let go unseen", "altLost" },
+		{ "stays off with the bags closed", "bagsClose", gamepad = true },
+		{ "stays off with the bags closed and opened again", "bagsClose", "bagsOpen", gamepad = true },
+		{ "stays off after a vendor", "vendor", gamepad = true },
+		{ "stays off after a fight", "fight", gamepad = true },
+		{ "stays off after a switch of style", "style", gamepad = true },
+		{ "stays off for an item that comes later, once the first had no action", "otherItem", gamepad = true, gray = true },
+		{ "stays off for one that comes later, with a failed load before", "otherItem", gamepad = true, gray = true, failed = true },
+	}) do
+		it(case[1], function() assert.equals(case.on or false, started(case)) end)
+	end
+end)
+
 -- A rebuilt bag hands its buttons to other slots. The action was kept per button, so a glow stayed on the slot the
 -- button moved to.
 insulate("marks after a bag rebuild", function()
