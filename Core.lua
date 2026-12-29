@@ -63,7 +63,7 @@ local acted
 -- The spell that press casts, until its cast ends. Any other cast is not ours to light up.
 local castSpell
 -- Per button, the item a press that acts on release began on, or false for none. The item itself, since another can come
--- into its slot while the key is held.
+-- into its slot while the key is held. Two keys can press one button, and the last press counts for both.
 local began = {}
 function ns.ItemAt(bag, slot)
 	return C_Item.GetItemGUID(ItemLocation:CreateFromBagAndSlot(bag, slot))
@@ -73,10 +73,8 @@ end
 -- PostClick clears it. A later press never reuses an old target. In combat nothing is set.
 local function Prepare(self, bag, slot, down, via)
 	if InCombatLockdown() then
-		-- Let go after the fight, a press begun in it acts on nothing.
-		if down then
-			began[self] = false
-		end
+		-- Let go after the fight, a press begun in it acts on nothing, and neither does one from before it.
+		began[self] = nil
 		return
 	end
 	Clear(self)
@@ -105,12 +103,13 @@ local function Prepare(self, bag, slot, down, via)
 	end
 	-- One press runs this twice, down and up, and only one of them acts (SecureActionButton_OnClick). That one is logged.
 	local acts = down == SecureActionButton_ShouldUseOnKeyDown(self)
-	-- A press that acts on release acts only on the item it began on. The cursor can go on to the next item in between.
+	-- A press that acts on release acts only on the item it began on, and only if it could act then. The cursor can go on to
+	-- the next item in between, and a grey item's data can come.
 	if down and not acts then
-		began[self] = action and ns.ItemAt(bag, slot) or false
+		began[self] = action and not action.greyed and ns.ItemAt(bag, slot) or false
 	elseif acts and not down then
-		if action and began[self] ~= nil and began[self] ~= ns.ItemAt(bag, slot) then
-			action, reason = nil, "the press began on another item"
+		if action and (not began[self] or began[self] ~= ns.ItemAt(bag, slot)) then
+			action, reason = nil, "the press did not begin on this item"
 		end
 		began[self] = nil
 	end
@@ -151,12 +150,6 @@ local function PostClick(self)
 	end
 end
 
-button:SetScript("PreClick", function(self, _, down)
-	local bag, slot = ns.TargetSlot()
-	Prepare(self, bag, slot, down, "key")
-end)
-button:SetScript("PostClick", PostClick)
-
 local SetTakeover, ApplyBindings, OnPortrait
 
 -- A vendor opens the bags for selling, so the bags are another module's then and the takeover stays out.
@@ -193,6 +186,16 @@ ns.clicker = clicker
 local function AltLost()
 	return ns.TakeoverOn() and not toolkit.IsGamepadUI() and not ns.options.takeoverToggle and not IsAltKeyDown()
 end
+
+-- A lost hold ends before the press is read, so the use key acts only on marks the marks key had on.
+button:SetScript("PreClick", function(self, _, down)
+	if AltLost() then
+		SetTakeover(false, "alt_up")
+	end
+	local bag, slot = ns.TargetSlot()
+	Prepare(self, bag, slot, down, "key")
+end)
+button:SetScript("PostClick", PostClick)
 
 -- Only the slot the button shows now. A bag closed or redrawn under a held Alt can leave ours over another or no item.
 clicker:SetScript("PreClick", function(self, _, down)

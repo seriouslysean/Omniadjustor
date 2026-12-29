@@ -30,6 +30,18 @@ for _, name in ipairs({ "MerchantFrame", "BankFrame", "GuildBankFrame", "MailFra
 	rawset(_G, name, { IsShown = function() return name == openWindow end })
 end
 
+-- The use key pressed and let go, with Cast on Key Down off. The client sends both halves, and the release acts. The caller
+-- reads what the release set.
+local function pressKey(ns)
+	-- What the client answers for any item, where the case has no answer of its own.
+	for name, answer in pairs({ GetItemGUID = function() return "item" end, GetItemSpell = function() end }) do
+		if rawget(C_Item, name) == nil then rawset(C_Item, name, answer) end
+	end
+	ns.button:GetScript("PreClick")(ns.button, "LeftButton", true)
+	ns.button:GetScript("PostClick")(ns.button, "LeftButton", true)
+	ns.button:GetScript("PreClick")(ns.button, "LeftButton", false)
+end
+
 -- A lockbox as the client answers for it, seen on the Deck on build 71619: with loot while it is still locked, and told from
 -- an open one by its tooltip alone, in the client's language. The item functions a case needs beside these are its own.
 -- The item is in bag 2 slot 7, where the case's press is. Every other slot says the opposite.
@@ -78,7 +90,7 @@ local function press(ns, marksOn)
 	ns.TargetSlot = function() return 0, 1 end
 	ns.ActionFor = function() return ns.ACTIONS.disenchant end
 	rawset(_G, "InCombatLockdown", function() return false end)
-	ns.button:GetScript("PreClick")(ns.button)
+	pressKey(ns)
 	return attributes
 end
 
@@ -113,7 +125,7 @@ insulate("use key", function()
 		local writes = 0
 		ns.button.SetAttribute = function() writes = writes + 1 end
 		rawset(_G, "InCombatLockdown", function() return true end)
-		ns.button:GetScript("PreClick")(ns.button)
+		pressKey(ns)
 		ns.button:GetScript("PostClick")(ns.button)
 		rawset(_G, "InCombatLockdown", function() return false end)
 		assert.equals(0, writes)
@@ -150,7 +162,6 @@ insulate("use key", function()
 		press(ns, false)
 		both()
 		assert.same({}, logged)
-		rawset(_G, "SecureActionButton_ShouldUseOnKeyDown", function() return nil end)
 		press(ns, true)
 		ns.workingEvents.UNIT_SPELLCAST_SUCCEEDED("party1", nil, 1)
 		both()
@@ -159,7 +170,6 @@ insulate("use key", function()
 		press(ns, true)
 		now = now + 11
 		both()
-		rawset(_G, "SecureActionButton_ShouldUseOnKeyDown", function() return false end)
 		assert.equals(2, #logged)
 	end)
 	-- The seed misses items the game refuses, so one kept glowing however often it was pressed.
@@ -169,7 +179,6 @@ insulate("use key", function()
 		rawset(_G, "GetTime", function() return now end)
 		rawset(_G, "GetBuildInfo", function() return "1.60.1", build end)
 		rawset(_G, "SPELL_FAILED_CANT_BE_DISENCHANTED", "refused")
-		rawset(_G, "SecureActionButton_ShouldUseOnKeyDown", function() return nil end)
 		rawset(_G, "C_Container", { GetContainerItemID = function() return 1 end,
 			GetContainerItemInfo = function() return { itemID = 1, isLocked = true } end })
 		rawset(_G, "C_Item", { GetItemInfoInstant = function() return 1, nil, nil, nil, nil, 2 end })
@@ -188,7 +197,6 @@ insulate("use key", function()
 		-- A new client build is asked again.
 		build = "71700"
 		assert.equals("item busy", reason())
-		rawset(_G, "SecureActionButton_ShouldUseOnKeyDown", function() return false end)
 	end)
 	-- Test Marks paints stand-ins on items no spell is for. A cast from one would act on the wrong item.
 	it("casts nothing for a Test Marks stand-in", function()
@@ -199,7 +207,7 @@ insulate("use key", function()
 		ns.TargetSlot = function() return 0, 1 end
 		ns.ActionFor = function() return { key = "test_disenchant", test = true, type = "spell", value = 13262 } end
 		rawset(_G, "InCombatLockdown", function() return false end)
-		ns.button:GetScript("PreClick")(ns.button)
+		pressKey(ns)
 		assert.is_nil(attributes.type)
 		assert.is_nil(attributes.spell)
 	end)
@@ -245,7 +253,7 @@ local function disenchantPress(case)
 	ns.MarksOn = function() return true end
 	ns.TargetSlot = function() return 0, 1 end
 	rawset(_G, "InCombatLockdown", function() return false end)
-	ns.button:GetScript("PreClick")(ns.button)
+	pressKey(ns)
 	return attributes.spell
 end
 
@@ -274,7 +282,7 @@ local function keyPress(case)
 	ns.MarksOn = function() return true end
 	ns.TargetSlot = function() return BOX_BAG, BOX_SLOT end
 	rawset(_G, "InCombatLockdown", function() return false end)
-	ns.button:GetScript("PreClick")(ns.button)
+	pressKey(ns)
 	return attributes
 end
 
@@ -381,7 +389,7 @@ insulate("Open", function()
 			ns.MarksOn = function() return true end
 			ns.TargetSlot = function() return BOX_BAG, BOX_SLOT end
 			openWindow = case.window
-			ns.button:GetScript("PreClick")(ns.button, "LeftButton", false)
+			pressKey(ns)
 			openWindow = nil
 			assert.same({}, client.errors)
 			assert.equals(case.uses, attributes.item)
@@ -726,7 +734,7 @@ local function takeoverCase(case)
 		keys(true, false)
 	end
 	result.on, result.shown, result.told = ns.TakeoverOn(), shown, ns.db.takeoverTold
-	if shown then
+	if shown and not case.noClick then
 		-- The bag closes, or Blizzard gives the button to another slot, while Alt is still held.
 		if case.closed then hovered.IsVisible = function() return false end end
 		if case.reused then hovered.GetID = function() return 5 end end
@@ -741,6 +749,16 @@ local function takeoverCase(case)
 			result.onWhileHeld = ns.TakeoverOn()
 		end)
 		result.onAfterClick = ns.TakeoverOn()
+	end
+	if case.useKey then
+		local set = {}
+		ns.button.SetAttribute = function(_, key, value) set[key] = value end
+		rawset(_G, "ItemLocation", { CreateFromBagAndSlot = function(_, _, slot) return slot end })
+		rawset(_G, "C_Item", { GetItemGUID = function(slot) return "item" .. slot end })
+		if case.marks then ns.ToggleMarks() end
+		alt = not case.useKey.altLost
+		pressKey(ns)
+		result.keySpell, result.onAfterKey = set.spell, ns.TakeoverOn()
 	end
 	keys(false, false)
 	result.onAfterRelease = ns.TakeoverOn()
@@ -789,6 +807,20 @@ insulate("takeover", function()
 			-- A lost Alt also ends the takeover it left on, once the click is over.
 			assert.is_true(result.onWhileHeld)
 			assert.equals(not (case[2].altLost or case[2].altLostHeld), result.onAfterClick)
+		end)
+	end
+	-- The use key acted in a dimmed view whose Alt was let go outside the game window. A click there does nothing.
+	for _, case in ipairs({ { "the use key acts while Alt is held", { useKey = {} }, acts = true, on = true },
+		{ "the use key with Alt let go unseen casts nothing", { useKey = { altLost = true } } },
+		{ "the use key with Alt let go unseen acts on marks the marks key had on", { useKey = { altLost = true }, marks = true }, acts = true },
+	}) do
+		it(case[1], function()
+			local ns = load()
+			case[2].action, case[2].noClick = ns.ACTIONS.disenchant, true
+			local result = takeoverCase(case[2])
+			assert.same({}, client.errors)
+			assert.equals(case.acts and ns.ACTIONS.disenchant.value or nil, result.keySpell)
+			assert.equals(case.on or false, result.onAfterKey)
 		end)
 	end
 	-- With Cast on Key Down on, the click destroyed the item on the press, with no sliding off to cancel.
@@ -861,7 +893,7 @@ insulate("next item", function()
 			SetTargetButtonForFrame = function(_, _, button) current = button end } })
 		current = buttons[2]
 		ns.MarkTakeover(true)
-		ns.button:GetScript("PreClick")(ns.button, "LeftButton", false)
+		pressKey(ns)
 		if case.moved then current = buttons[case.moved] end
 		if case.cast then client.Fire(case.cast, "player", "guid", 13262) end
 		if case.refused then ns.db.refused = { [2] = select(2, GetBuildInfo()) } end
@@ -960,7 +992,7 @@ insulate("next item", function()
 		Focus(bags)
 		if case.normal then ns.ToggleMarks() else ns.MarkTakeover(true) end
 		local function Press()
-			ns.button:GetScript("PreClick")(ns.button, "LeftButton", false)
+			pressKey(ns)
 		end
 		ns.button.SetAttribute = function(_, key, value) attributes[key] = value end
 		local function Gone(when)
@@ -1057,7 +1089,7 @@ insulate("next item", function()
 			ns.ActionFor = function() return ns.ACTIONS.disenchant end
 			rawset(_G, "C_Container", { GetContainerItemID = function() return 1 end,
 				GetContainerItemInfo = function() return { itemID = 1, quality = 2 } end })
-			ns.button:GetScript("PreClick")(ns.button, "LeftButton", false)
+			pressKey(ns)
 			if case.fails then client.Fire("UNIT_SPELLCAST_FAILED", "player", "guid", 13262) end
 			for _, spellID in ipairs(case.casts) do client.Fire("UNIT_SPELLCAST_START", "player", "guid", spellID) end
 			assert.same({}, client.errors)
@@ -1154,7 +1186,7 @@ insulate("next item", function()
 		ns.MarksOn = function() return true end
 		ns.TargetSlot = function() return 0, 1 end
 		ns.ActionFor = function() return ns.ACTIONS.disenchant end
-		ns.button:GetScript("PreClick")(ns.button, "LeftButton", false)
+		pressKey(ns)
 		ns.RefreshItems = function() reread = true end
 		hooks.SelectButton()
 		assert.is_false(reread)
@@ -1170,26 +1202,42 @@ insulate("next item", function()
 		-- A green that came into the slot under a held key was disenchanted.
 		{ "does nothing on release once another item is in the slot", from = 1, to = 1, swapped = true },
 		{ "does nothing on release when the press began in a cast", from = 2, to = 2, casting = true },
-		-- Nothing can be set in a fight, and the press was forgotten.
-		{ "does nothing on release when the press began in a fight", from = 1, to = 1, fight = true } }) do
+		-- Nothing can be set in a fight. A press from before it, let go in it, was still remembered after.
+		{ "does nothing on release when the press began in a fight", from = 1, to = 1, fight = true },
+		-- Two keys can be bound to the use button. The second one's release forgot the first one's item, and a green was cast on.
+		{ "does nothing on release after another key was pressed on no item", from = 1, to = 2, otherKey = true },
+		-- The mark was grey at the press, and the item's data came before the release.
+		{ "does nothing on release when the item was grey at the press", from = 1, to = 1, grey = true } }) do
 		it(case[1], function()
 			local ns, attributes, at = load(), {}, case.from
 			ns.button.SetAttribute = function(_, key, value) attributes[key] = value end
 			ns.MarksOn = function() return true end
-			ns.TargetSlot = function() return 0, at end
-			ns.ActionFor = function() return ns.ACTIONS.disenchant end
+			ns.TargetSlot = function() if at then return 0, at end end
+			local grey = case.grey
+			ns.ActionFor = function() return grey and ns.GREYED or ns.ACTIONS.disenchant end
 			rawset(_G, "C_Container", { GetContainerItemID = function() return 1 end,
 				GetContainerItemInfo = function() return { itemID = 1, quality = 2 } end })
 			local held = "first"
 			rawset(_G, "ItemLocation", { CreateFromBagAndSlot = function(_, _, slot) return slot end })
 			rawset(_G, "C_Item", { GetItemGUID = function(slot) return held .. slot end })
 			rawset(_G, "UnitCastingInfo", function() return case.casting and "Disenchant" or nil end)
-			rawset(_G, "InCombatLockdown", function() return case.fight or false end)
 			ns.button:GetScript("PreClick")(ns.button, "LeftButton", true)
 			ns.button:GetScript("PostClick")(ns.button, "LeftButton", true)
-			rawset(_G, "InCombatLockdown", function() return false end)
+			if case.fight then
+				rawset(_G, "InCombatLockdown", function() return true end)
+				for _, down in ipairs({ false, true }) do
+					ns.button:GetScript("PreClick")(ns.button, "LeftButton", down)
+					ns.button:GetScript("PostClick")(ns.button, "LeftButton", down)
+				end
+				rawset(_G, "InCombatLockdown", function() return false end)
+			end
 			rawset(_G, "UnitCastingInfo", function() end)
-			at = case.to
+			if case.otherKey then
+				at = nil
+				pressKey(ns)
+				ns.button:GetScript("PostClick")(ns.button, "LeftButton", false)
+			end
+			at, grey = case.to, false
 			if case.swapped then held = "second" end
 			ns.button:GetScript("PreClick")(ns.button, "LeftButton", false)
 			assert.same({}, client.errors)
@@ -1205,7 +1253,7 @@ insulate("next item", function()
 		ns.MarksOn = function() return true end
 		ns.TargetSlot = function() return 0, 1 end
 		local function Press()
-			ns.button:GetScript("PreClick")(ns.button, "LeftButton", false)
+			pressKey(ns)
 			return attributes.type
 		end
 		assert.equals("item", Press())
@@ -1226,7 +1274,7 @@ insulate("next item", function()
 		ns.MarksOn = function() return true end
 		ns.TargetSlot = function() return 0, 1 end
 		ns.ActionFor = function() return ns.ACTIONS.disenchant end
-		ns.button:GetScript("PreClick")(ns.button)
+		pressKey(ns)
 		rawset(_G, "UnitCastingInfo", function() end)
 		assert.same({}, attributes)
 	end)
@@ -1723,7 +1771,7 @@ insulate("clicker", function()
 		ns.hovered = over
 		ns.toolkit.IsGamepadUI = function() return false end
 		ns.TargetSlot = function() return over:GetBagID(), over:GetID(), over end
-		ns.button:GetScript("PreClick")(ns.button, "LeftButton", false)
+		pressKey(ns)
 		held = true
 		ns.clicker.Show = function() shown = true end
 		ns.clicker.Hide = function() shown = false end
