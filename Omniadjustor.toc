@@ -1,6 +1,6 @@
 ## Interface: 16001
 ## Title: Omniadjustor
-## Notes: Taking too long when applying your skills? Omniadjustor picks the right one for the job, so you can get back to your adventure.
+## Notes: Taking too long when applying your skills? Omniadjustor picks the right one for the items in your bags, like Disenchant or Lockpicking, so you can get back to your adventure.
 ## Category: Jig Boltgrip's Toolkit
 ## Author: Jig Boltgrip
 ## Version: @project-version@
