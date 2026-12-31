@@ -115,7 +115,7 @@ local function Prepare(self, bag, slot, down, via)
 	end
 	if acts then
 		ns.module.log.beta("press", "via", via, "bag", bag, "slot", slot, "action", action and action.key,
-			"value", action and action.value, "reason", reason)
+			"value", action and action.value, "as_marked", action and ns.LastMarked(bag, slot) == action, "reason", reason)
 	end
 	if not action or action.greyed or action.test then
 		return
@@ -309,15 +309,20 @@ function SetTakeover(on, reason)
 	if on == ns.TakeoverOn() then
 		return
 	end
-	if on and (InCombatLockdown() or vendorOpen or not ns.BagsOpen()) then
+	if on and not ns.BagsOpen() then
 		return
 	end
-	if on then
+	local refused = on and (InCombatLockdown() and "combat" or vendorOpen and "vendor") or nil
+	if on and not refused then
 		local any, loading = ns.AnyAction()
 		if not any then
 			asked = loading
-			return
+			refused = loading and "still loading" or "nothing to do"
 		end
+	end
+	if refused then
+		ns.module.log.beta("takeover refused", "reason", reason, "why", refused)
+		return
 	end
 	ns.MarkTakeover(on)
 	acted, castSpell = nil, nil
@@ -603,6 +608,7 @@ local function CastEnded(spellID, landed)
 	castSpell = nil
 	if acted then
 		acted.landed, acted.failed = landed, not landed
+		ns.module.log.beta("action done", "action", acted.key, "item", acted.itemID, "landed", landed)
 	end
 	ns.EndCast(landed)
 end
