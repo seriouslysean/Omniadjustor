@@ -4,7 +4,7 @@
 [![Version](https://img.shields.io/github/v/tag/seriouslysean/Omniadjustor?label=version&sort=semver)](https://github.com/seriouslysean/Omniadjustor/releases)
 [![GitHub stars](https://img.shields.io/github/stars/seriouslysean/Omniadjustor?style=social)](https://github.com/seriouslysean/Omniadjustor)
 
-Taking too long when applying your skills? Omniadjustor picks the right one for the job, so you can get back to your adventure.
+Taking too long when applying your skills? Omniadjustor picks the right one for the items in your bags, like Disenchant or Lockpicking, so you can get back to your adventure.
 
 > The name's Jig Boltgrip! When something bugs me, I make a gadget for it. Why, you ask? It's simple. I may be smart, but I'm a warrior at heart. Every second saved is another for smashing!
 >

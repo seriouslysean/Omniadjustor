@@ -137,6 +137,11 @@ function ns.MarkedAction(itemButton)
 	return action
 end
 
+-- What the marks last read for a slot, for the log: a press reads the item again, and the two should agree.
+function ns.LastMarked(bag, slot)
+	return actions[bag * 1000 + slot]
+end
+
 -- A collapsed bag's item buttons stay shown but are left out of the layout (ContainerFrame.lua, UpdateItemLayout). A bag's
 -- own button stays in it.
 local function ItemShown(itemButton)

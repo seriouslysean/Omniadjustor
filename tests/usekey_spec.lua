@@ -27,7 +27,7 @@ rawset(_G, "GamepadBagBar", { GetBagButton = function() end })
 -- The game's windows that take a used item, all closed but the one a case names.
 local openWindow
 for _, name in ipairs({ "MerchantFrame", "BankFrame", "GuildBankFrame", "MailFrame", "TradeFrame" }) do
-	rawset(_G, name, { IsShown = function() return name == openWindow end })
+	rawset(_G, name, { IsShown = function() return name == openWindow end, HookScript = function() end })
 end
 
 -- The use key pressed and let go, with Cast on Key Down off. The client sends both halves, and the release acts. The caller
@@ -1842,6 +1842,33 @@ insulate("takeover tooltip", function()
 		local ns = load()
 		assert.equals(0, #lines({ takeover = true, action = ns.GREYED }))
 	end)
+end)
+
+-- A vendor window closed on Buyback goes on redrawing, and each redraw took the cursor off the bag items.
+insulate("a vendor window that has closed", function()
+	-- Closed with a mouse, it took the cursor once the player went over to the controller.
+	for _, case in ipairs({ { "hears no bag change on a controller", gamepad = true }, { "hears none when it closed with a mouse" } }) do
+		it(case[1], function()
+			local scripts, events = {}, { BAG_UPDATE = true, UNIT_INVENTORY_CHANGED = true }
+			local window = { IsShown = function() return false end,
+				HookScript = function(_, script, fn) scripts[script] = fn end,
+				IsEventRegistered = function(_, event) return events[event] or false end,
+				RegisterEvent = function(_, event) events[event] = true end,
+				RegisterUnitEvent = function(_, event) events[event] = true end,
+				UnregisterEvent = function(_, event) events[event] = nil end }
+			local kept = rawget(_G, "MerchantFrame")
+			rawset(_G, "MerchantFrame", window)
+			rawset(_G, "InputUtil", { IsGamepadUIEnabled = function() return case.gamepad or false end })
+			-- The toolkit's core is made once a session and hooks the window once, so each case gets its own.
+			rawset(_G, "LibStub", nil)
+			load()
+			if scripts.OnHide then scripts.OnHide(window) end
+			assert.same({}, events)
+			if scripts.OnShow then scripts.OnShow(window) end
+			rawset(_G, "MerchantFrame", kept)
+			assert.same({ BAG_UPDATE = true, UNIT_INVENTORY_CHANGED = true }, events)
+		end)
+	end
 end)
 
 -- Alt held before the bags opened waited for a second press.

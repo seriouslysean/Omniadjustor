@@ -7,7 +7,7 @@
 -- The module record's fields this file reads: addon, title, short, workingSection, tester (a player's build), release, once,
 -- saved, savedHeld, openOptions, state and stateCVars. It writes category and layout (RegisterModule). A field it reads is
 -- part of the contract between the files.
-local MAJOR, MINOR = "JigBoltgripToolkit-2.0", 166
+local MAJOR, MINOR = "JigBoltgripToolkit-2.0", 169
 local lib = LibStub:NewLibrary(MAJOR, MINOR)
 if not lib then
 	return
@@ -330,6 +330,7 @@ lib.padChoices = lib.padChoices or {} -- by slot
 lib.padKeys = lib.padKeys or {} -- the key of each slot taken now, which its override hides from GetBindingKey
 lib.padTargets = lib.padTargets or {} -- what each key taken now clicks
 lib.padButtonsHeard = lib.padButtonsHeard or {} -- the addons' buttons whose clicks are heard
+lib.keysRefused = lib.keysRefused or {} -- by name, once logged
 
 -- A gamepad bar slot's key, also while it is taken here. None beside ConsolePort, which owns the pad's buttons.
 function lib:PadKey(slot)
@@ -347,6 +348,18 @@ local function LogPad(...)
 			told[choice.module.addon] = true
 			lib:Log(choice.module, line)
 		end
+	end
+end
+
+-- Whether a key is down, or nil for no key and for one the client can't read. No name it refuses is known (docs/game.md,
+-- "Gamepad buttons and bars"), but keys are read again and again, so an unguarded error repeats. The log has the device.
+function lib.KeyDown(key)
+	if not key then return nil end
+	local read, down = pcall(IsKeyDown, key)
+	if read then return down or false end
+	if not lib.keysRefused[key] then
+		lib.keysRefused[key] = true
+		LogPad("key refused", "key", key, "pad_ui", GamepadUI() and true or false, "pad_device", (C_GamePad.GetActiveDeviceID()))
 	end
 end
 
@@ -371,19 +384,29 @@ end
 -- player's own to an addon's button stays theirs.
 local function PadTaken(key)
 	local page = GamepadMainActionBarFrame
+	-- Nothing could tell whether a key that can't be read was let go. A direction offered is taken only once it is up.
+	for _, taken in pairs(lib.padKeys) do
+		if lib.KeyDown(taken) == nil then return "unreadable" end
+	end
+	for slot in pairs(lib.padState.offers or {}) do
+		if lib.KeyDown(lib:PadKey(slot)) == nil then return "unreadable" end
+	end
 	if not next(lib.padChoices) then return "no_choice" end
 	if not (page and key) then return "no_key" end
+	if lib.KeyDown(key) == nil then return "unreadable" end
 	if lib.GamepadMenuOpen() then return "menu" end
 	if page.PageUnit:GetActiveBar() ~= page:GetActionBars().topBar then return "bar" end
 	if GamepadMode.IsTargetingModifierDown() or GamepadMode.IsHUDBindingModifierDown() then return "shoulder" end
 	if (GetBindingAction(key) or ""):find("^CLICK ") then return "own_binding" end
 end
 
--- A key that is down keeps what it does until it is let go, or its release would run something else.
+-- A key that is down keeps what it does until it is let go, or its release would run something else. One that can't be read
+-- is given back and never taken.
 local function TakePad(slot, target, mouseButton)
 	if lib.padTargets[slot] == target then return end
 	local key = lib.padKeys[slot] or lib:PadKey(slot)
-	if not key or IsKeyDown(key) then return end
+	local down = lib.KeyDown(key)
+	if not key or down or target and down == nil then return end
 	lib.padTargets[slot], lib.padKeys[slot] = target, target and key or nil
 	if not target then
 		SetOverrideBinding(lib.padWatch, true, key, nil)
@@ -391,7 +414,8 @@ local function TakePad(slot, target, mouseButton)
 	end
 	if target ~= PAD_FRAME and not lib.padButtonsHeard[target] then
 		lib.padButtonsHeard[target] = true
-		_G[target]:HookScript("OnClick", function() lib:OnPadPick(target) end)
+		-- Before the click acts: its own action can open a menu, which ends the hold.
+		_G[target]:HookScript("PreClick", function() lib:OnPadPick(target) end)
 	end
 	SetOverrideBindingClick(lib.padWatch, true, key, target, mouseButton)
 end
@@ -454,7 +478,7 @@ end
 function lib:OnPadUpdate(elapsed)
 	local state, key = self.padState, self.padKeys[PAD_Y]
 	-- A release that never came.
-	if state.pressed and not (key and IsKeyDown(key)) then
+	if state.pressed and not self.KeyDown(key) then
 		state.pressed = nil
 		EndPadHold("lost")
 	end
@@ -487,8 +511,11 @@ function lib:OnPadPress(mouseButton, down)
 		self.padButton:SetAttribute("type1", nil)
 		state.pressed, state.startedAt, state.full, state.picked, state.offers, state.hearers = true, GetTime(), nil, nil, {}, {}
 		for slot, choice in pairs(self.padChoices) do
-			state.offers[slot] = choice.button
-			if choice.onHold then state.hearers[choice.onHold] = true end
+			-- A direction whose key can't be read stays the game's, so its addon draws nothing for it.
+			if self.KeyDown(self:PadKey(slot)) ~= nil then
+				state.offers[slot] = choice.button
+				if choice.onHold then state.hearers[choice.onHold] = true end
+			end
 		end
 		TellPad("begin")
 	else
@@ -522,8 +549,8 @@ end
 
 -- While Y is held, the direction ("left", "up", "right", "down") clicks the module's named button; nil gives it back. Asked
 -- again whenever what the module offers changes, so Y stays the game's while nobody offers anything. A hold has the offers of
--- its press. onHold hears "begin", "full" once the directions act, and "end" once they no longer do, which is at the pick or
--- as the hold ends. A direction is the first module's to ask, and the answer is whether it is yours.
+-- its press. onHold hears "begin", "full" once the directions act, and "end" once they no longer do, which is at the pick, just
+-- before its click acts, or as the hold ends. A direction is the first module's to ask, and the answer is whether it is yours.
 function lib:SetPadChoice(module, direction, button, onHold)
 	local slot = PAD_DIRECTIONS[direction]
 	local choice = self.padChoices[slot]
@@ -535,6 +562,42 @@ function lib:SetPadChoice(module, direction, button, onHold)
 	self.padState.sinceRead = PAD_READ_EVERY
 	if not InCombatLockdown() then self.padWatch:Show() end
 	return true
+end
+
+-- The closed vendor window goes on redrawing itself with every bag change. Left on Buyback, each redraw puts the controller's
+-- cursor on the first button of the window that has it (MerchantFrame.lua, MerchantFrame_UpdateBuybackInfo). So it hears none
+-- while it is closed and a module wants it quiet. Its own OnShow draws it anew before it hears them again.
+local VENDOR_REDRAWS = { "BAG_UPDATE", "UNIT_INVENTORY_CHANGED" }
+lib.vendorQuiet = lib.vendorQuiet or {} -- by addon, the function that says whether it wants that now
+lib.vendorStopped = lib.vendorStopped or {} -- the events stopped here
+
+-- wanted: a function read each time the window closes, so a module's Enable option counts at once.
+function lib:QuietVendor(module, wanted)
+	self.vendorQuiet[module.addon] = wanted
+	if self.vendorHooked then return end
+	self.vendorHooked = true
+	MerchantFrame:HookScript("OnHide", function(window) lib:OnVendorHide(window) end)
+	MerchantFrame:HookScript("OnShow", function(window) lib:OnVendorShow(window) end)
+end
+
+function lib:OnVendorHide(window)
+	local quiet = false
+	for _, wanted in pairs(self.vendorQuiet) do quiet = quiet or wanted() end
+	if not quiet then return end
+	for _, event in ipairs(VENDOR_REDRAWS) do
+		-- One that another addon has already stopped is that addon's to start again.
+		if window:IsEventRegistered(event) then
+			window:UnregisterEvent(event)
+			self.vendorStopped[event] = true
+		end
+	end
+end
+
+-- Registered as the window's own OnLoad does.
+function lib:OnVendorShow(window)
+	if self.vendorStopped.BAG_UPDATE then window:RegisterEvent("BAG_UPDATE") end
+	if self.vendorStopped.UNIT_INVENTORY_CHANGED then window:RegisterUnitEvent("UNIT_INVENTORY_CHANGED", "player") end
+	self.vendorStopped = {}
 end
 
 -- Working builds: one listener and one log record serve every module.
@@ -745,6 +808,10 @@ local function NewBurst(name, stack, addon, isError, again, ...)
 	local key = name .. tag
 	local burst, now = lib.blockBursts[key], GetTime()
 	if not burst or now - burst.at >= BURST_SECONDS then
+		-- Ended ones go, or an error whose words change each time adds one for good.
+		for old, ended in pairs(lib.blockBursts) do
+			if now - ended.at >= BURST_SECONDS then lib.blockBursts[old] = nil end
+		end
 		burst = { at = now, count = 1, nextLine = 2 }
 		lib.blockBursts[key] = burst
 		return burst
